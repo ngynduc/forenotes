@@ -719,11 +719,31 @@ export async function buildIncidentGraph(
     }
   }
 
+  // Findings may be false positives, so the graph shows only the timeline event a confirmed finding was promoted to.
+  // Edges that touched a finding move to its promoted event; unpromoted findings (and their edges) drop out.
+  const promotedEventByFinding = new Map<string, string>();
+  for (const row of timelineResult.rows) {
+    if (row.source_finding_id) {
+      promotedEventByFinding.set(makeNodeId("finding", row.source_finding_id), makeNodeId("timeline_event", row.id));
+    }
+  }
+  const remapNodeId = (id: string) => promotedEventByFinding.get(id) ?? id;
+  const remappedEdgeKeys = new Set<string>();
+  const remappedEdges: IncidentGraphEdge[] = [];
+  for (const edge of edges) {
+    const source = remapNodeId(edge.source);
+    const target = remapNodeId(edge.target);
+    const key = `${source}|${target}|${edge.type}`;
+    if (source === target || remappedEdgeKeys.has(key)) continue;
+    remappedEdgeKeys.add(key);
+    remappedEdges.push({ ...edge, source, target });
+  }
+
   // Tags and ATT&CK mappings belong in record details and the MITRE Matrix.
   let filteredNodes = [...nodes.values()].filter((node) =>
-    node.type !== "mitre_technique" && node.type !== "mitre_tactic" && node.type !== "tag"
+    node.type !== "finding" && node.type !== "mitre_technique" && node.type !== "mitre_tactic" && node.type !== "tag"
   );
-  let filteredEdges = edges.filter((edge) => (input.includeDerived || !edge.derived) && (input.includeManual || edge.derived));
+  let filteredEdges = remappedEdges.filter((edge) => (input.includeDerived || !edge.derived) && (input.includeManual || edge.derived));
 
   const graphNodeIds = new Set(filteredNodes.map((node) => node.id));
   filteredEdges = filteredEdges.filter((edge) => graphNodeIds.has(edge.source) && graphNodeIds.has(edge.target));

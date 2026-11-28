@@ -1571,6 +1571,11 @@ export async function seedDemoDataset(
     createdIncidents += result.incidentCount;
   }
 
+  // Confirmed findings are promoted at "now"; pin them inside the demo's anchored window.
+  await pool.query("update timeline_events set event_time = $1 where source_finding_id is not null and event_time > $1", [
+    anchorTime.toISOString()
+  ]);
+
   return {
     anchorTime: anchorTime.toISOString(),
     createdUsers,

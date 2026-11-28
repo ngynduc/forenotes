@@ -20,7 +20,7 @@ import { useGraph } from "@/hooks/use-graph";
 import { useGraphStore } from "@/stores/graph-store";
 import { NodeInspector } from "./NodeInspector";
 import type { GraphNode } from "@shared/graph-types";
-import { filterSupportingTimelineEvents, filterToFocusedFinding } from "./graphVisibility";
+import { filterSupportingTimelineEvents, filterToFocusedEvent } from "./graphVisibility";
 import { edgeAttachment } from "./edgeGeometry";
 import { QueryState } from "@/components/shared/QueryState";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -50,12 +50,12 @@ type LabeledFlowEdge = Edge<LabeledEdgeData>;
 export function RelationshipGraph() {
   const { data: rawData, isLoading, isError, error, refetch } = useGraph();
   const [expandedPrimaryEventIds, setExpandedPrimaryEventIds] = useState<Set<string>>(() => new Set());
-  const [focusedFindingId, setFocusedFindingId] = useState<string | null>(null);
+  const [focusedEventId, setFocusedEventId] = useState<string | null>(null);
   const data = useMemo(() => {
     if (!rawData) return undefined;
-    const focused = filterToFocusedFinding(rawData, focusedFindingId, expandedPrimaryEventIds);
+    const focused = filterToFocusedEvent(rawData, focusedEventId, expandedPrimaryEventIds);
     return filterSupportingTimelineEvents(focused, expandedPrimaryEventIds);
-  }, [rawData, focusedFindingId, expandedPrimaryEventIds]);
+  }, [rawData, focusedEventId, expandedPrimaryEventIds]);
   const scopeRef = useRef("");
   const measuredLayoutDone = useRef(false);
   const flowRef = useRef<ReactFlowInstance<EntityFlowNode, LabeledFlowEdge> | null>(null);
@@ -65,7 +65,7 @@ export function RelationshipGraph() {
 
   useEffect(() => {
     setExpandedPrimaryEventIds(new Set());
-    setFocusedFindingId(null);
+    setFocusedEventId(null);
   }, [rawData?.incidentId]);
 
   useEffect(() => {
@@ -76,8 +76,8 @@ export function RelationshipGraph() {
 
   // Computed once and shared by the base nodes and the position-preserving layout effect below.
   const focusedLayout = useMemo(
-    () => (data ? layoutFocused(data.nodes, data.edges, focusedFindingId) : []),
-    [data, focusedFindingId]
+    () => (data ? layoutFocused(data.nodes, data.edges, focusedEventId) : []),
+    [data, focusedEventId]
   );
 
   const { nodes: baseNodes, edges: baseEdges } = useMemo(() => {
@@ -137,7 +137,7 @@ export function RelationshipGraph() {
     // loading interval and reset only when a different incident/mode arrives.
     if (!data) return;
     // Re-lay out from scratch when the visible set changes, so revealed nodes never land on kept ones.
-    const scope = `${data.incidentId}:${data.mode}:${focusedFindingId}:${[...expandedPrimaryEventIds].sort().join(",")}`;
+    const scope = `${data.incidentId}:${data.mode}:${focusedEventId}:${[...expandedPrimaryEventIds].sort().join(",")}`;
     const sameScope = scope === scopeRef.current;
     if (!sameScope) measuredLayoutDone.current = false;
     scopeRef.current = scope;
@@ -157,17 +157,17 @@ export function RelationshipGraph() {
         position: positions.get(node.id) ?? node.position,
       }));
     });
-  }, [baseNodes, data, focusedFindingId, focusedLayout, expandedPrimaryEventIds, setFlowNodes]);
+  }, [baseNodes, data, focusedEventId, focusedLayout, expandedPrimaryEventIds, setFlowNodes]);
 
   const applyLayout = useCallback(() => {
     if (!data) return;
     const dimensions = new Map(flowNodes.flatMap((node) => node.measured?.width && node.measured?.height
       ? [[node.id, { width: node.measured.width, height: node.measured.height }] as const] : []));
-    const positions = new Map(layoutFocused(data.nodes, data.edges, focusedFindingId, dimensions).map((node) => [node.id, { x: node.x, y: node.y }]));
+    const positions = new Map(layoutFocused(data.nodes, data.edges, focusedEventId, dimensions).map((node) => [node.id, { x: node.x, y: node.y }]));
     measuredLayoutDone.current = true;
     setFlowNodes((current) => current.map((node) => ({ ...node, position: positions.get(node.id) ?? node.position })));
     requestAnimationFrame(() => void flowRef.current?.fitView({ padding: 0.2 }));
-  }, [data, flowNodes, focusedFindingId, setFlowNodes]);
+  }, [data, flowNodes, focusedEventId, setFlowNodes]);
 
   useEffect(() => {
     const ids = new Set(data?.nodes.map((node) => node.id));
@@ -252,20 +252,13 @@ export function RelationshipGraph() {
   const onNodeClick = useCallback(
     (_: React.MouseEvent, node: EntityFlowNode) => {
       setSelectedNode(node.id);
-      if (node.data.type === "finding") {
-        setFocusedFindingId((current) => (current === node.id ? null : node.id));
-        setExpandedPrimaryEventIds(new Set());
-      }
-      if (node.data.type === "timeline_event" && node.data.metadata?.eventRole !== "supporting" && node.data.supportingCount) {
-        setExpandedPrimaryEventIds((current) => {
-          const next = new Set(current);
-          if (next.has(node.data.entityId)) next.delete(node.data.entityId);
-          else next.add(node.data.entityId);
-          return next;
-        });
+      if (node.data.type === "timeline_event" && node.data.metadata?.eventRole !== "supporting") {
+        const unfocus = focusedEventId === node.id;
+        setFocusedEventId(unfocus ? null : node.id);
+        setExpandedPrimaryEventIds(unfocus ? new Set() : new Set([node.data.entityId]));
       }
     },
-    [setSelectedNode]
+    [focusedEventId, setSelectedNode]
   );
 
   const onNodeDragStart = useCallback(
@@ -278,7 +271,7 @@ export function RelationshipGraph() {
 
   const onPaneClick = useCallback(() => {
     setSelectedNode(null);
-    setFocusedFindingId(null);
+    setFocusedEventId(null);
   }, [setSelectedNode]);
 
   if (isLoading || isError) {
