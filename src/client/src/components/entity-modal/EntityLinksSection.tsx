@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { useEffect, useState } from "react";
 import type { GraphEdgeType, GraphNodeType } from "@shared/domain";
 import { Button } from "@/components/ui/Button";
@@ -227,7 +228,7 @@ export function EntityLinksSection({ sourceType, sourceId }: EntityLinksSectionP
 
       <div className="mt-3 space-y-2">
         {linksLoading ? (
-          <p className="text-xs text-[var(--color-text-muted)]">Loading links...</p>
+          <Spinner label="Loading links…" />
         ) : currentLinks.length === 0 ? (
           <p className="text-xs text-[var(--color-text-muted)]">No linked entities yet.</p>
         ) : (

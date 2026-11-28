@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { DataTable } from "@/components/data-table/DataTable";
@@ -157,7 +158,7 @@ export default function CasesPage() {
         )}
       </div>
       {isLoading ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
+        <Spinner />
       ) : cases.length === 0 ? (
         <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
           <h3 className="text-lg font-semibold text-[var(--color-text)]">No cases assigned</h3>
@@ -280,7 +281,7 @@ export default function CasesPage() {
                   </Button>
                 </div>
                 {incidentsQuery.isLoading ? (
-                  <p className="text-sm text-[var(--color-text-muted)]">Loading incidents...</p>
+                  <Spinner label="Loading incidents…" />
                 ) : (
                   <DataTable
                     columns={incidentTableDef.columns}
@@ -403,7 +404,7 @@ export default function CasesPage() {
                   </p>
                 ) : null}
                 {membersQuery.isLoading ? (
-                  <p className="text-sm text-[var(--color-text-muted)]">Loading members...</p>
+                  <Spinner label="Loading members…" />
                 ) : members.length ? (
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {members.map((member) => (
@@ -500,7 +501,7 @@ export default function CasesPage() {
 function DetailChip({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 py-1.5">
-      <span className="mr-2 uppercase tracking-[0.14em] text-[10px]">{label}</span>
+      <span className="mr-2 uppercase tracking-[0.14em] text-[11px]">{label}</span>
       <span className="font-medium text-[var(--color-text)]">{value}</span>
     </div>
   );

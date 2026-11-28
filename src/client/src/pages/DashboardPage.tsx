@@ -1,3 +1,4 @@
+import { QueryState } from "@/components/shared/QueryState";
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { BarChart3, Clock3, LayoutGrid, ListChecks, RadioTower } from "lucide-react";
@@ -22,12 +23,14 @@ export const DASHBOARD_NOTIFICATIONS_PATH = "/notifications";
 export const OVERVIEW_CHART_TITLES = ["Task Status", "SLA Risk", "Workload"] as const;
 
 export default function DashboardPage() {
-  const { data, isLoading } = useDashboard(true);
+  const { data, isLoading, isError, error, refetch } = useDashboard(true);
   const { timezone } = useTimezone();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
 
-  if (isLoading) return <DashboardState>Loading operational picture…</DashboardState>;
+  if (isLoading || isError) {
+    return <QueryState isLoading={isLoading} isError={isError} error={error} onRetry={() => void refetch()}>{null}</QueryState>;
+  }
   if (!data) return <DashboardState>No dashboard data.</DashboardState>;
 
   return (

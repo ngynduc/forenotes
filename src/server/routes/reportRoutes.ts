@@ -265,7 +265,7 @@ export function createReportRoutes(database: Database) {
       response.status(201).json({
         report: await createReport(database, user, incidentId, {
           ...payload,
-          generatedContext: payload.generatedContext as unknown as ReportContext
+          generatedContext: payload.generatedContext as unknown as ReportContext | undefined
         })
       });
     })

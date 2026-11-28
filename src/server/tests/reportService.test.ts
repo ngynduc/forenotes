@@ -28,6 +28,9 @@ import {
 } from "../services/reportService.js";
 import { resolveChatCompletionsRequest } from "../services/llmClient.js";
 
+// Fake provider hostnames do not resolve in tests; the endpoint guard must see a public address.
+vi.mock("node:dns/promises", () => ({ lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]) }));
+
 const originalLlmEnv = {
   apiKey: process.env.LLM_API_KEY,
   endpoint: process.env.LLM_API_ENDPOINT,
@@ -812,7 +815,9 @@ describe("report service", () => {
       .get(`/api/incidents/${incidentId}/reports`)
       .set("x-user-id", userId);
     expect(listed.status).toBe(200);
-    expect(listed.body.reports[0].markdown).toBe(markdown);
+    expect(listed.body.reports[0].markdown).toBeUndefined();
+    const fetched = await request(app).get(`/api/incidents/${incidentId}/reports/${listed.body.reports[0].id}`).set("x-user-id", userId);
+    expect(fetched.body.report.markdown).toBe(markdown);
 
     const updatedMarkdown = `${markdown}\n## Follow-up\nAdditional analysis.`;
     const updated = await request(app)

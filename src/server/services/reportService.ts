@@ -15,6 +15,8 @@ import type { AuthenticatedUser } from "./authService.js";
 import { createAuditLog } from "./auditLogService.js";
 import { discardReportBody, readReportBody, writeReportBody } from "./reportBodyStorage.js";
 import { completeChat } from "./llmClient.js";
+import { assertImageMatchesContentType } from "./imageSignature.js";
+import { allowUnsafeLlmEndpoints, assertLlmDestinationResolvesPublicly, isBlockedLlmHost, isLoopbackHost } from "./llmEndpointGuard.js";
 import {
   DEFAULT_PDF_CSS,
   DEFAULT_PDF_HTML_TEMPLATE,
@@ -57,7 +59,7 @@ interface CreateReportInput {
   timezone?: string | null;
   markdown: string;
   generationMode: ReportGenerationMode;
-  generatedContext: ReportContext;
+  generatedContext?: ReportContext;
   unresolvedPlaceholders?: string[];
 }
 
@@ -432,6 +434,8 @@ export async function uploadReportImage(
     throw new AppError(413, "Image upload must be 10MB or smaller.");
   }
 
+  assertImageMatchesContentType(input.data, input.contentType);
+
   const id = randomUUID();
   const filename = safeDisplayFilename(input.filename, "image");
   const storedFilename = `${id}.${extension}`;
@@ -484,8 +488,14 @@ export async function readReportImage(
 export async function listReports(database: Database, user: AuthenticatedUser, incidentId: string) {
   await requirePermission(database, user, "report:read");
   await requireIncidentMembership(database, user.id, incidentId);
-  const result = await database.query("select * from reports where incident_id = $1 order by created_at desc", [incidentId]);
-  return Promise.all(result.rows.map((row) => hydrateReportBody(row)));
+  // Metadata only: bodies live in files and are loaded by getReport.
+  const result = await database.query(
+    `select id, incident_id, template_id, title, report_type, report_date, timezone, generation_mode,
+            unresolved_placeholders, created_by_user_id, updated_by_user_id, created_at, updated_at
+     from reports where incident_id = $1 order by created_at desc`,
+    [incidentId]
+  );
+  return result.rows;
 }
 
 export async function getReport(database: Database, user: AuthenticatedUser, incidentId: string, reportId: string) {
@@ -501,11 +511,16 @@ export async function createReport(database: Database, user: AuthenticatedUser, 
     await getTemplate(database, incidentId, input.templateId);
   }
 
+  const generatedContext = input.generatedContext ?? await buildReportContext(database, user, incidentId, input.reportType, {
+    date: input.reportDate ?? undefined,
+    timezone: input.timezone ?? undefined
+  });
+
   return withTransaction(database, async (transaction) => {
     const reportId = randomUUID();
     const contentFile = await writeReportBody(incidentId, {
       markdown: input.markdown,
-      generatedContext: input.generatedContext
+      generatedContext
     });
     afterTransactionRollback(() => { void discardReportBody(incidentId, contentFile); });
     try {
@@ -869,38 +884,6 @@ export async function testLlmSettings(database: Database, user: AuthenticatedUse
     const reason = error instanceof Error ? error.message : "LLM provider request failed";
     const safe = config.apiKey ? reason.split(config.apiKey).join("[redacted]") : reason;
     return { ok: false, error: safe, model: config.model, source: config.source };
-  }
-}
-
-async function assertLlmDestinationResolvesPublicly(baseUrl: string | null) {
-  if (!baseUrl) {
-    return;
-  }
-  if (allowUnsafeLlmEndpoints()) {
-    return;
-  }
-  const hostname = new URL(baseUrl).hostname;
-  if (process.env.NODE_ENV === "production") {
-    const allowedHosts = (process.env.FORENOTES_LLM_ALLOWED_HOSTS ?? "")
-      .split(",")
-      .map((host) => host.trim().toLowerCase())
-      .filter(Boolean);
-    if (allowedHosts.length === 0 || !allowedHosts.includes(hostname.toLowerCase())) {
-      throw new AppError(400, "Custom LLM endpoints must be listed in FORENOTES_LLM_ALLOWED_HOSTS in production.");
-    }
-  }
-  if (isIP(hostname)) {
-    return;
-  }
-  try {
-    const addresses = await lookup(hostname, { all: true, verbatim: true });
-    if (addresses.some(({ address }) => isBlockedLlmHost(address))) {
-      throw new AppError(400, "LLM API base URL resolves to a local or private address.");
-    }
-  } catch (error) {
-    if (error instanceof AppError) {
-      throw error;
-    }
   }
 }
 
@@ -1955,63 +1938,6 @@ function normalizeLlmBaseUrl(provider: string, rawBaseUrl: string | null | undef
 
 function isAllowedLocalLlmEndpoint(provider: string, url: URL) {
   return provider === "ollama" && process.env.NODE_ENV !== "production" && url.protocol === "http:" && isLoopbackHost(url.hostname);
-}
-
-function allowUnsafeLlmEndpoints() {
-  return process.env.FORENOTES_ALLOW_UNSAFE_LLM_ENDPOINTS === "true";
-}
-
-function isBlockedLlmHost(hostname: string) {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (isLoopbackHost(host) || host === "metadata.google.internal" || host.endsWith(".internal") || host.endsWith(".local")) {
-    return true;
-  }
-  if (process.env.NODE_ENV === "production" && !host.includes(".")) {
-    return true;
-  }
-  if (isIP(host) === 4) {
-    return isBlockedIpv4(host);
-  }
-  if (isIP(host) === 6) {
-    return isBlockedIpv6(host);
-  }
-  return false;
-}
-
-function isLoopbackHost(host: string) {
-  return host === "localhost" || host === "::1" || host === "127.0.0.1" || host.startsWith("127.");
-}
-
-function isBlockedIpv4(host: string) {
-  const octets = host.split(".").map((part) => Number(part));
-  if (octets.length !== 4 || octets.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
-    return true;
-  }
-  const [first, second] = octets;
-  return (
-    first === 0 ||
-    first === 10 ||
-    first === 127 ||
-    first === 169 && second === 254 ||
-    first === 172 && second >= 16 && second <= 31 ||
-    first === 192 && second === 168 ||
-    first === 100 && second >= 64 && second <= 127 ||
-    first === 198 && (second === 18 || second === 19) ||
-    first >= 224
-  );
-}
-
-function isBlockedIpv6(host: string) {
-  return (
-    host === "::1" ||
-    host.startsWith("fc") ||
-    host.startsWith("fd") ||
-    host.startsWith("fe80:") ||
-    host.startsWith("::ffff:127.") ||
-    host.startsWith("::ffff:10.") ||
-    host.startsWith("::ffff:192.168.") ||
-    host.startsWith("::ffff:169.254.")
-  );
 }
 
 function safePathSegment(value: string) {

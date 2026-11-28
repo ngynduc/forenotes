@@ -1,3 +1,4 @@
+import { withReadConnection } from "../db/transaction.js";
 import type { GraphEdgeType, GraphMode, GraphNodeType } from "../../shared/domain.js";
 import type { Database } from "../db/types.js";
 import { requireIncidentMembership, requirePermission } from "../permissions/permissionService.js";
@@ -169,17 +170,17 @@ export async function buildIncidentGraph(
     attackTagsResult,
     customTagsResult,
     entityLinksResult
-  ] = await Promise.all([
-    database.query<{ case_id: string }>("select case_id from incidents where id = $1", [incidentId]),
-    database.query("select * from findings where incident_id = $1", [incidentId]),
-    database.query("select * from timeline_events where incident_id = $1", [incidentId]),
-    database.query("select * from systems where incident_id = $1", [incidentId]),
-    database.query("select * from accounts where incident_id = $1", [incidentId]),
-    database.query("select * from indicators where incident_id = $1", [incidentId]),
-    database.query("select * from tasks where incident_id = $1", [incidentId]),
-    database.query("select * from task_links where incident_id = $1", [incidentId]),
-    database.query("select * from queries where incident_id = $1", [incidentId]),
-    database.query(
+  ] = await withReadConnection(database, (db) => Promise.all([
+    db.query<{ case_id: string }>("select case_id from incidents where id = $1", [incidentId]),
+    db.query("select * from findings where incident_id = $1", [incidentId]),
+    db.query("select * from timeline_events where incident_id = $1", [incidentId]),
+    db.query("select * from systems where incident_id = $1", [incidentId]),
+    db.query("select * from accounts where incident_id = $1", [incidentId]),
+    db.query("select * from indicators where incident_id = $1", [incidentId]),
+    db.query("select * from tasks where incident_id = $1", [incidentId]),
+    db.query("select * from task_links where incident_id = $1", [incidentId]),
+    db.query("select * from queries where incident_id = $1", [incidentId]),
+    db.query(
       `
         select u.id, u.display_name, u.global_role
         from incident_members im
@@ -188,8 +189,8 @@ export async function buildIncidentGraph(
       `,
       [incidentId]
     ),
-    database.query("select * from finding_evidence_links where incident_id = $1", [incidentId]),
-    database.query(
+    db.query("select * from finding_evidence_links where incident_id = $1", [incidentId]),
+    db.query(
       `
         select fat.finding_id, at.*
         from finding_attack_tags fat
@@ -198,7 +199,7 @@ export async function buildIncidentGraph(
       `,
       [incidentId]
     ),
-    database.query(
+    db.query(
       `
         select teat.timeline_event_id, at.*
         from timeline_event_attack_tags teat
@@ -207,7 +208,7 @@ export async function buildIncidentGraph(
       `,
       [incidentId]
     ),
-    database.query(
+    db.query(
       `
         select qat.query_id, at.*
         from query_attack_tags qat
@@ -216,7 +217,7 @@ export async function buildIncidentGraph(
       `,
       [incidentId]
     ),
-    database.query(
+    db.query(
       `
         select fct.finding_id, ct.id, ct.name, ct.color
         from finding_custom_tags fct
@@ -225,7 +226,7 @@ export async function buildIncidentGraph(
       `,
       [incidentId]
     ),
-    database.query(
+    db.query(
       `
         select tect.timeline_event_id, ct.id, ct.name, ct.color
         from timeline_event_custom_tags tect
@@ -234,8 +235,8 @@ export async function buildIncidentGraph(
       `,
       [incidentId]
     ),
-    database.query("select * from attack_tags"),
-    database.query(
+    db.query("select * from attack_tags"),
+    db.query(
       `
         select ct.*
         from custom_tags ct
@@ -244,8 +245,8 @@ export async function buildIncidentGraph(
       `,
       [incidentId]
     ),
-    database.query("select * from incident_entity_links where incident_id = $1", [incidentId])
-  ]);
+    db.query("select * from incident_entity_links where incident_id = $1", [incidentId])
+  ]));
 
   if (incidentResult.rowCount === 0) {
     return {
@@ -527,6 +528,10 @@ export async function buildIncidentGraph(
     });
   }
 
+  const tacticsByName = new Map<string, AttackTagRow>();
+  for (const candidate of attackTags.values()) {
+    if (candidate.type === "tactic") tacticsByName.set(candidate.name.toLowerCase(), candidate);
+  }
   for (const row of attackTags.values()) {
     if (row.type !== "technique") {
       continue;
@@ -534,7 +539,7 @@ export async function buildIncidentGraph(
 
     const tacticRow = row.tactic ? attackTagsByAttackId.get(row.tactic.startsWith("TA") ? row.tactic : "") : undefined;
     const tacticByName = row.tactic
-      ? [...attackTags.values()].find((candidate) => candidate.type === "tactic" && candidate.name.toLowerCase() === row.tactic?.toLowerCase())
+      ? tacticsByName.get(row.tactic.toLowerCase())
       : undefined;
     const tactic = tacticRow ?? tacticByName;
     if (tactic) {

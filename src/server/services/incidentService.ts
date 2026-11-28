@@ -1,3 +1,4 @@
+import { filterDiscoveryRows, hasLikeWildcards, incidentSearchFields, likeContains } from "./discovery.js";
 import { randomUUID } from "node:crypto";
 import type { Database } from "../db/types.js";
 import type { AuthenticatedUser } from "./authService.js";
@@ -33,6 +34,33 @@ export async function listIncidentsForCase(database: Database, userId: string, c
   );
 
   return result.rows;
+}
+
+/** Discovery listing with filtering and paging done in SQL. */
+export async function listIncidentsPageForCase(
+  database: Database, userId: string, caseId: string, input: { query?: string; limit: number; offset: number }
+) {
+  await requireCaseMembership(database, userId, caseId);
+  if (hasLikeWildcards(input.query)) {
+    const matches = filterDiscoveryRows(await listIncidentsForCase(database, userId, caseId), input.query, incidentSearchFields);
+    return { rows: matches.slice(input.offset, input.offset + input.limit), total: matches.length };
+  }
+  const pattern = likeContains(input.query);
+  const filter = `where i.case_id = $1 and im.user_id = $2 and ($3::text is null or i.name ilike $3 or coalesce(i.summary, '') ilike $3)`;
+  const [rows, total] = await Promise.all([
+    database.query(
+      `select i.id, i.case_id, i.name, i.summary, i.severity, i.status, i.created_at, i.updated_at
+       from incidents i inner join incident_members im on im.incident_id = i.id
+       ${filter}
+       order by i.created_at desc limit $4 offset $5`,
+      [caseId, userId, pattern, input.limit, input.offset]
+    ),
+    database.query<{ total: number }>(
+      `select count(*)::int as total from incidents i inner join incident_members im on im.incident_id = i.id ${filter}`,
+      [caseId, userId, pattern]
+    )
+  ]);
+  return { rows: rows.rows, total: total.rows[0]?.total ?? 0 };
 }
 
 export async function createIncident(database: Database, user: AuthenticatedUser, input: CreateIncidentInput) {

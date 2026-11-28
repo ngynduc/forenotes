@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { DataTable } from "@/components/data-table/DataTable";
@@ -108,7 +109,7 @@ export default function EntitiesPage() {
       </div>
 
       {currentData?.isLoading ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
+        <Spinner />
       ) : (
         <DataTable
           columns={tab.tableDef.columns}

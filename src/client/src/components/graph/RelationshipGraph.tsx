@@ -1,4 +1,4 @@
-import { useMemo, useCallback, useEffect, useRef, useState } from "react";
+import { useMemo, useCallback, useEffect, useRef, useState, memo } from "react";
 import {
   ReactFlow,
   Background,
@@ -22,9 +22,12 @@ import { NodeInspector } from "./NodeInspector";
 import type { GraphNode } from "@shared/graph-types";
 import { filterSupportingTimelineEvents, filterToFocusedFinding } from "./graphVisibility";
 import { edgeAttachment } from "./edgeGeometry";
+import { QueryState } from "@/components/shared/QueryState";
+import { useTheme } from "@/providers/ThemeProvider";
+import { SEVERITIES, severityColor } from "@/components/shared/SeverityBadge";
 
-const nodeTypes = { entity: EntityNode };
-const edgeTypes = { labeled: LabeledEdge };
+const nodeTypes = { entity: memo(EntityNode) };
+const edgeTypes = { labeled: memo(LabeledEdge) };
 
 type EntityFlowNodeData = GraphNode & Record<string, unknown> & {
   label: string;
@@ -45,7 +48,7 @@ type EntityFlowNode = Node<EntityFlowNodeData>;
 type LabeledFlowEdge = Edge<LabeledEdgeData>;
 
 export function RelationshipGraph() {
-  const { data: rawData, isLoading } = useGraph();
+  const { data: rawData, isLoading, isError, error, refetch } = useGraph();
   const [expandedPrimaryEventIds, setExpandedPrimaryEventIds] = useState<Set<string>>(() => new Set());
   const [focusedFindingId, setFocusedFindingId] = useState<string | null>(null);
   const data = useMemo(() => {
@@ -58,6 +61,7 @@ export function RelationshipGraph() {
   const flowRef = useRef<ReactFlowInstance<EntityFlowNode, LabeledFlowEdge> | null>(null);
   const selectedNodeId = useGraphStore((s) => s.selectedNodeId);
   const setSelectedNode = useGraphStore((s) => s.setSelectedNode);
+  const { theme } = useTheme();
 
   useEffect(() => {
     setExpandedPrimaryEventIds(new Set());
@@ -70,10 +74,16 @@ export function RelationshipGraph() {
     }
   }, [data, selectedNodeId, setSelectedNode]);
 
+  // Computed once and shared by the base nodes and the position-preserving layout effect below.
+  const focusedLayout = useMemo(
+    () => (data ? layoutFocused(data.nodes, data.edges, focusedFindingId) : []),
+    [data, focusedFindingId]
+  );
+
   const { nodes: baseNodes, edges: baseEdges } = useMemo(() => {
     if (!data) return { nodes: [], edges: [] };
 
-    const layout = layoutFocused(data.nodes, data.edges, focusedFindingId);
+    const layout = focusedLayout;
 
     const graphNodes = new Map(data.nodes.map((node) => [node.id, node]));
     const layoutById = new Map(layout.map((node) => [node.id, node]));
@@ -117,7 +127,7 @@ export function RelationshipGraph() {
     });
 
     return { nodes, edges };
-  }, [data, focusedFindingId, expandedPrimaryEventIds, rawData?.nodes]);
+  }, [data, focusedLayout, expandedPrimaryEventIds, rawData?.nodes]);
 
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<EntityFlowNode>(baseNodes);
   const [flowEdges, setFlowEdges, onEdgesChange] = useEdgesState<LabeledFlowEdge>(baseEdges);
@@ -139,9 +149,7 @@ export function RelationshipGraph() {
         width: node.measured?.width ?? 240,
         height: node.measured?.height ?? 84,
       });
-      const placements = placeNewNodes(
-        data ? layoutFocused(data.nodes, data.edges, focusedFindingId) : [], current.map(toLayoutNode)
-      );
+      const placements = placeNewNodes(focusedLayout, current.map(toLayoutNode));
       const positions = new Map(placements.map((node) => [node.id, { x: node.x, y: node.y }]));
       return baseNodes.map((node) => ({
         ...node,
@@ -149,7 +157,7 @@ export function RelationshipGraph() {
         position: positions.get(node.id) ?? node.position,
       }));
     });
-  }, [baseNodes, data, focusedFindingId, expandedPrimaryEventIds, setFlowNodes]);
+  }, [baseNodes, data, focusedFindingId, focusedLayout, expandedPrimaryEventIds, setFlowNodes]);
 
   const applyLayout = useCallback(() => {
     if (!data) return;
@@ -201,6 +209,11 @@ export function RelationshipGraph() {
       currentNodes.map((node) => {
         const isSelected = node.id === selectedNodeId;
         const isConnected = connectedNodeIds.has(node.id);
+        const isDimmed = hasSelection && !isSelected && !isConnected;
+        const d = node.data as { isSelected?: boolean; isConnected?: boolean; isDimmed?: boolean };
+        if (Boolean(node.selected) === isSelected && Boolean(d.isSelected) === isSelected && Boolean(d.isConnected) === isConnected && Boolean(d.isDimmed) === isDimmed) {
+          return node;
+        }
 
         return {
           ...node,
@@ -218,6 +231,10 @@ export function RelationshipGraph() {
     setFlowEdges((currentEdges) =>
       currentEdges.map((edge) => {
         const isConnected = connectedEdgeIds.has(edge.id);
+        const isDimmed = hasSelection && !isConnected;
+        if (Boolean(edge.data?.isConnected) === isConnected && Boolean(edge.data?.isDimmed) === isDimmed) {
+          return edge;
+        }
 
         return {
           ...edge,
@@ -264,8 +281,8 @@ export function RelationshipGraph() {
     setFocusedFindingId(null);
   }, [setSelectedNode]);
 
-  if (isLoading) {
-    return <p className="py-8 text-center text-sm text-[var(--color-text-muted)]">Loading graph...</p>;
+  if (isLoading || isError) {
+    return <QueryState isLoading={isLoading} isError={isError} error={error} onRetry={() => void refetch()}>{null}</QueryState>;
   }
 
   return (
@@ -287,17 +304,53 @@ export function RelationshipGraph() {
             minZoom={0.1}
             maxZoom={2}
             nodesDraggable
+            colorMode={theme}
           >
             <Panel position="top-left">
               <Button size="sm" variant="outline" onClick={applyLayout}>Auto layout</Button>
             </Panel>
             <Background />
             <Controls />
-            <MiniMap />
+            <MiniMap
+              pannable
+              zoomable
+              nodeColor={(node) => severityColor(String((node.data as { severity?: string } | undefined)?.severity ?? ""))}
+              maskColor="color-mix(in srgb, var(--color-bg) 70%, transparent)"
+            />
+            <Panel position="bottom-left">
+              <GraphLegend />
+            </Panel>
+            {flowNodes.length === 0 ? (
+              <Panel position="top-center">
+                <p className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text-muted)]">
+                  No nodes match the current filters.
+                </p>
+              </Panel>
+            ) : null}
           </ReactFlow>
         </div>
       </div>
       <NodeInspector />
+    </div>
+  );
+}
+
+function GraphLegend() {
+  return (
+    <div className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-[11px] text-[var(--color-text-muted)] shadow-sm" aria-label="Graph legend">
+      <p className="mb-1 font-semibold text-[var(--color-text)]">Node border = severity</p>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1">
+        {SEVERITIES.map((severity) => (
+          <li key={severity} className="flex items-center gap-1 capitalize">
+            <span className="h-2.5 w-2.5 rounded-sm border-2" style={{ borderColor: severityColor(severity) }} />
+            {severity}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 flex items-center gap-1">
+        <svg width="24" height="6" aria-hidden="true"><line x1="0" y1="3" x2="24" y2="3" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 3" /></svg>
+        Derived relationship
+      </p>
     </div>
   );
 }

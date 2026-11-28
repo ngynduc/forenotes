@@ -72,6 +72,13 @@ export async function refreshAccessQueries(queryClient: QueryClient, caseId?: st
   ]);
 }
 
+let dashboardRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+/** Coalesce bursts of live events into one dashboard refetch. */
+function scheduleDashboardRefresh(queryClient: QueryClient) {
+  clearTimeout(dashboardRefreshTimer);
+  dashboardRefreshTimer = setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["dashboard"] }), 2000);
+}
+
 export async function handleRealtimeNotification(queryClient: QueryClient, userId: string, event: NotificationEvent, navigateAway: NavigateAway) {
   if (event.recipientUserId !== userId || useScopeStore.getState().activeUserId !== userId) return;
   const item = event.notification;
@@ -82,7 +89,7 @@ export async function handleRealtimeNotification(queryClient: QueryClient, userI
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ["notifications", userId] }),
     membershipEvent || item.event_type === "incident.created" ? refreshAccessQueries(queryClient, caseId)
-      : queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      : Promise.resolve(scheduleDashboardRefresh(queryClient)),
   ]);
 }
 

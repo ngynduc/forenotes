@@ -5,6 +5,8 @@ import { EntityModal } from "@/components/entity-modal/EntityModal";
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
 import { TaskNotesDialog } from "@/components/notes/TaskNotesDialog";
 import { Button } from "@/components/ui/Button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { QueryState } from "@/components/shared/QueryState";
 import type { TaskItem } from "@/lib/api";
 import { useTasks, useUpdateTask } from "@/hooks/use-tasks";
 import { useIncidentMembers } from "@/hooks/use-incidents";
@@ -21,7 +23,7 @@ export default function TasksPage() {
   const incidentId = useScopeStore((s) => s.selectedIncidentId);
   const taskView = useUIStore((s) => s.taskView);
   const setTaskView = useUIStore((s) => s.setTaskView);
-  const { data, isLoading } = useTasks();
+  const { data, isLoading, isError, error, refetch } = useTasks();
   const { data: membersData } = useIncidentMembers(incidentId);
   const updateTask = useUpdateTask();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -78,29 +80,20 @@ export default function TasksPage() {
           <p className="text-sm text-[var(--color-text-muted)]">Manage and track incident tasks.</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-[var(--radius-sm)] border border-[var(--color-border)]">
-            <button
-              className={`px-3 py-1 text-sm ${taskView === "board" ? "bg-[var(--color-primary-soft)] text-[var(--color-primary)]" : ""}`}
-              onClick={() => setTaskView("board")}
-            >
-              Board
-            </button>
-            <button
-              className={`px-3 py-1 text-sm ${taskView === "table" ? "bg-[var(--color-primary-soft)] text-[var(--color-primary)]" : ""}`}
-              onClick={() => setTaskView("table")}
-            >
-              Table
-            </button>
-          </div>
+          <SegmentedControl
+            ariaLabel="Task view"
+            value={taskView}
+            onChange={setTaskView}
+            options={[{ value: "board", label: "Board" }, { value: "table", label: "Table" }]}
+          />
           <Button onClick={() => { setEditItem(null); setModalOpen(true); }}>
             Create Task
           </Button>
         </div>
       </div>
 
-      {isLoading ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
-      ) : taskView === "board" ? (
+      <QueryState isLoading={isLoading} isError={isError} error={error} onRetry={() => void refetch()}>
+      {taskView === "board" ? (
         <KanbanBoard
           tasks={tasks}
           memberNames={memberNames}
@@ -121,6 +114,7 @@ export default function TasksPage() {
           )}
         />
       )}
+      </QueryState>
 
       <EntityModal
         open={modalOpen}

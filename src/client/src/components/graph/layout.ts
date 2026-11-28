@@ -103,7 +103,8 @@ function primaryTimelineTime(node: GraphNode) {
 
 export function placeNewNodes(layout: LayoutNode[], existing: LayoutNode[]): LayoutNode[] {
   const byId = new Map(existing.map((node) => [node.id, node]));
-  const occupied = existing.filter((node) => layout.some((next) => next.id === node.id));
+  const nextIds = new Set(layout.map((next) => next.id));
+  const occupied = existing.filter((node) => nextIds.has(node.id));
   return layout.map((node) => {
     const saved = byId.get(node.id);
     if (saved) return { ...node, x: saved.x, y: saved.y };

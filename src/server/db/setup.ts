@@ -40,5 +40,27 @@ export async function runMigrations(database: Database) {
     });
   }
 
+  await ensureSearchIndexes(database);
   await bootstrapSecurityModel(database);
+}
+
+// ILIKE '%q%' search needs trigram indexes. Best effort: pg_trgm may be unavailable (managed DB privileges, in-memory demo/test DB).
+const SEARCH_INDEXES: Array<[string, string]> = [
+  ["findings", "title"], ["findings", "coalesce(description, '')"],
+  ["timeline_events", "title"], ["timeline_events", "coalesce(description, '')"],
+  ["tasks", "title"], ["tasks", "coalesce(description, '')"],
+  ["indicators", "value"], ["indicators", "coalesce(description, '')"],
+  ["queries", "name"], ["queries", "query_body"], ["queries", "coalesce(description, '')"]
+];
+
+async function ensureSearchIndexes(database: Database) {
+  try {
+    await database.query("create extension if not exists pg_trgm");
+    for (const [table, expression] of SEARCH_INDEXES) {
+      const name = `${table}_${expression.replace(/[^a-z_]/g, "")}_trgm_idx`;
+      await database.query(`create index if not exists ${name} on ${table} using gin ((${expression}) gin_trgm_ops)`);
+    }
+  } catch (error) {
+    process.stderr.write(`${JSON.stringify({ timestamp: new Date().toISOString(), event: "search_index_skipped", message: error instanceof Error ? error.message : String(error) })}\n`);
+  }
 }

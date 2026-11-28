@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/Button";
 import { useMarkNotificationRead, useNotifications } from "@/hooks/use-entities";
@@ -23,7 +24,7 @@ export default function NotificationsPage() {
         ) : null}
       </p>
       {isLoading ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
+        <Spinner />
       ) : (
         <DataTable
           columns={tableDef.columns}

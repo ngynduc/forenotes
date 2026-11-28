@@ -2,23 +2,28 @@
 
 set -Eeuo pipefail
 
-readonly RAW_BASE_URL="${FORENOTES_RAW_BASE_URL:-https://raw.githubusercontent.com/ngynduc/forenotes/main}"
+readonly FORENOTES_VERSION="0.2.6"
+# Must match docker-compose.prod.yml at the release tag (checked by scripts/install.test.ts); update on every release.
+readonly COMPOSE_SHA256="39e85ceec070ccf5e24508f9d27e11140b4528b832a0791029d007c08c0ae651"
+# Fetch the compose file from the release tag that matches the pinned image, not mutable main.
+readonly RAW_BASE_URL="${FORENOTES_RAW_BASE_URL:-https://raw.githubusercontent.com/ngynduc/forenotes/v$FORENOTES_VERSION}"
 readonly DEFAULT_INSTALL_DIR="${FORENOTES_INSTALL_DIR:-$PWD/forenotes-prod}"
 INSTALL_DIR="$DEFAULT_INSTALL_DIR"
 HOST_PORT="${FORENOTES_HOST_PORT:-3000}"
-SECURE_SESSION_COOKIES="${SECURE_SESSION_COOKIES:-false}"
+SECURE_SESSION_COOKIES="${SECURE_SESSION_COOKIES:-true}"
+SECURE_COOKIES_FLAG=false
 
 usage() {
   cat <<'EOF'
 Forenotes installer
 
 Usage:
-  install.sh [--dir PATH] [--port PORT] [--secure-cookies]
+  install.sh [--dir PATH] [--port PORT] [--insecure-cookies]
 
 Environment overrides:
   FORENOTES_INSTALL_DIR   Installation directory
   FORENOTES_HOST_PORT     Host port (default: 3000)
-  SECURE_SESSION_COOKIES  Set to true when serving through HTTPS
+  SECURE_SESSION_COOKIES  Defaults to true; set false only for plain-HTTP local installs
   FORENOTES_IMAGE        Published application image override for new installs
 EOF
 }
@@ -42,6 +47,11 @@ while (($# > 0)); do
       ;;
     --secure-cookies)
       SECURE_SESSION_COOKIES=true
+      SECURE_COOKIES_FLAG=true
+      shift
+      ;;
+    --insecure-cookies)
+      SECURE_SESSION_COOKIES=false
       shift
       ;;
     --help|-h)
@@ -69,6 +79,10 @@ PASSWORD_FILE="$INSTALL_DIR/.bootstrap-admin-password"
 
 echo "Installing Forenotes into $INSTALL_DIR"
 curl --fail --silent --show-error --location "$RAW_BASE_URL/docker-compose.prod.yml" --output "$COMPOSE_FILE"
+if [[ -z "${FORENOTES_RAW_BASE_URL:-}" ]]; then
+  command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required to verify the compose file"
+  [[ "$(sha256sum "$COMPOSE_FILE" | cut -d' ' -f1)" == "$COMPOSE_SHA256" ]] || die "docker-compose.prod.yml checksum mismatch; refusing to use it"
+fi
 
 if [[ ! -f "$ENV_FILE" ]]; then
   db_password="$(openssl rand -hex 24)"
@@ -78,7 +92,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
   umask 077
   cat >"$ENV_FILE" <<EOF
 NODE_ENV=production
-FORENOTES_IMAGE=${FORENOTES_IMAGE:-ngynduc/forenotes:0.2.5}
+FORENOTES_IMAGE=${FORENOTES_IMAGE:-ngynduc/forenotes:$FORENOTES_VERSION}
 
 APP_HOST=0.0.0.0
 APP_PORT=3000
@@ -110,7 +124,7 @@ EOF
   chmod 600 "$ENV_FILE" "$PASSWORD_FILE"
 else
   echo "Keeping existing $ENV_FILE"
-  if [[ "$SECURE_SESSION_COOKIES" == "true" ]]; then
+  if [[ "$SECURE_COOKIES_FLAG" == "true" ]]; then
     if grep -q '^SECURE_SESSION_COOKIES=' "$ENV_FILE"; then
       sed -i 's/^SECURE_SESSION_COOKIES=.*/SECURE_SESSION_COOKIES=true/' "$ENV_FILE"
     else
@@ -133,12 +147,13 @@ for _ in {1..60}; do
     echo "Username: admin"
     if [[ -f "$PASSWORD_FILE" ]]; then
       echo "Password: $(<"$PASSWORD_FILE")"
-      echo "Credentials saved in: $PASSWORD_FILE"
+      echo "Shown once: this temporary password file is now deleted. Change the password at first login."
+      rm -f "$PASSWORD_FILE"
     else
       echo "The existing admin credentials were preserved."
     fi
     if [[ "$SECURE_SESSION_COOKIES" != true ]]; then
-      echo "Warning: HTTP session cookies are enabled for this local install. Put it behind HTTPS and rerun with --secure-cookies."
+      echo "Warning: HTTP session cookies are enabled for this local install. Put it behind HTTPS and rerun without --insecure-cookies."
     fi
     exit 0
   fi

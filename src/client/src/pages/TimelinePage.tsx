@@ -4,6 +4,9 @@ import { InlineEntityTable, type InlineTableField } from "@/components/data-tabl
 import { EntityModal } from "@/components/entity-modal/EntityModal";
 import { TimeFilterBar } from "@/components/filters/TimeFilterBar";
 import { Button } from "@/components/ui/Button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { TimelineList } from "@/components/timeline/TimelineList";
+import { QueryState } from "@/components/shared/QueryState";
 import { usePermissions } from "@/hooks/use-auth";
 import { useCreateTimelineEvent, useTimelineEvents, useUpdateTimelineEvent } from "@/hooks/use-entities";
 import { useIncidentMembers } from "@/hooks/use-incidents";
@@ -31,7 +34,9 @@ export default function TimelinePage() {
   const [timeFilter, setTimeFilter] = useState(() => createTimeFilterState("eventTime", timezone));
   const appliedFilter = normalizeTimeFilterState(timeFilter, timezone);
   const filterRequest = toTimeFilterRequest(appliedFilter);
-  const { data, isLoading } = useTimelineEvents(filterRequest);
+  const { data, isLoading, isError, error, refetch } = useTimelineEvents(filterRequest);
+  const totalQuery = useTimelineEvents(null);
+  const [view, setView] = useState<"table" | "timeline">("table");
   const { data: membersData } = useIncidentMembers(incidentId);
   const createTimelineEvent = useCreateTimelineEvent();
   const updateTimelineEvent = useUpdateTimelineEvent();
@@ -95,18 +100,27 @@ export default function TimelinePage() {
           </Button>
         )}
       </div>
-      {isLoading ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
-      ) : (
+      <QueryState isLoading={isLoading} isError={isError} error={error} onRetry={() => void refetch()}>
         <>
           <TimeFilterBar
             fieldOptions={timeFieldOptions}
-            totalCount={events.length}
+            totalCount={totalQuery.data?.timelineEvents.length ?? events.length}
             filteredCount={events.length}
             layout="compact"
             value={appliedFilter}
             onChange={setTimeFilter}
           />
+          <div className="mb-3">
+            <SegmentedControl
+              ariaLabel="Timeline view"
+              value={view}
+              onChange={setView}
+              options={[{ value: "table", label: "Table" }, { value: "timeline", label: "Timeline" }]}
+            />
+          </div>
+          {view === "timeline" ? (
+            <TimelineList events={events} timezone={timezone} onOpen={(row) => { setEditItem(row); setModalOpen(true); }} />
+          ) : (
           <InlineEntityTable
             columns={tableDef.columns}
             data={events}
@@ -124,8 +138,9 @@ export default function TimelinePage() {
             }}
             onOpenDetails={(row) => { setEditItem(row); setModalOpen(true); }}
           />
+          )}
         </>
-      )}
+      </QueryState>
       <EntityModal
         open={modalOpen}
         onOpenChange={setModalOpen}

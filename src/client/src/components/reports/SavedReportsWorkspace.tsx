@@ -4,6 +4,12 @@ import type { IncidentReport, ReportTemplate } from "@shared/reportTypes";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { api } from "@/lib/api";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { formatUtcDate } from "@/lib/timezone";
+import { useTimezone } from "@/providers/TimezoneProvider";
+import { useIncidents } from "@/hooks/use-incidents";
+import { useScopeStore } from "@/stores/scope-store";
 import { useCreateReport, useDeleteReport } from "@/hooks/use-entities";
 
 interface SavedReportsWorkspaceProps {
@@ -18,6 +24,9 @@ type SortMode = "updatedDesc" | "createdDesc" | "titleAsc";
 export function SavedReportsWorkspace({ reports, templates, onOpenReport, onRequestExport }: SavedReportsWorkspaceProps) {
   const createReport = useCreateReport();
   const deleteReport = useDeleteReport();
+  const { timezone } = useTimezone();
+  const incidents = useIncidents().data?.incidents ?? [];
+  const [pendingDelete, setPendingDelete] = useState<IncidentReport | null>(null);
   const [search, setSearch] = useState("");
   const [templateFilter, setTemplateFilter] = useState("all");
   const [sortMode, setSortMode] = useState<SortMode>("updatedDesc");
@@ -47,7 +56,8 @@ export function SavedReportsWorkspace({ reports, templates, onOpenReport, onRequ
     });
   }, [reports, search, sortMode, templateFilter, templateNames]);
 
-  function duplicateReport(report: IncidentReport) {
+  async function duplicateReport(listed: IncidentReport) {
+    const report = typeof listed.markdown === "string" ? listed : (await api.getReport(listed.incidentId, listed.id)).report;
     createReport.mutate({
       templateId: report.templateId ?? undefined,
       title: `Copy of ${report.title}`,
@@ -107,6 +117,7 @@ export function SavedReportsWorkspace({ reports, templates, onOpenReport, onRequ
           <div className="divide-y divide-[var(--color-border)]">
             {filteredReports.map((report) => {
               const templateName = report.templateId ? templateNames.get(report.templateId) ?? "Unknown template" : "No template";
+              const incidentName = incidents.find((incident) => incident.id === report.incidentId)?.name ?? "Unknown incident";
               return (
                 <article
                   key={report.id}
@@ -123,7 +134,7 @@ export function SavedReportsWorkspace({ reports, templates, onOpenReport, onRequ
                   </button>
                   <div className="min-w-0 text-sm text-[var(--color-text-muted)]">
                     <span className="font-medium text-[var(--color-text)] xl:hidden">Incident: </span>
-                    <span className="break-all">{report.incidentId}</span>
+                    <span>{incidentName}</span>
                   </div>
                   <div className="min-w-0 text-sm text-[var(--color-text-muted)]">
                     <span className="font-medium text-[var(--color-text)] xl:hidden">Template: </span>
@@ -131,11 +142,11 @@ export function SavedReportsWorkspace({ reports, templates, onOpenReport, onRequ
                   </div>
                   <div className="text-sm text-[var(--color-text-muted)]">
                     <span className="font-medium text-[var(--color-text)] xl:hidden">Created: </span>
-                    {new Date(report.createdAt).toLocaleDateString()}
+                    {formatUtcDate(report.createdAt, timezone)}
                   </div>
                   <div className="text-sm text-[var(--color-text-muted)]">
                     <span className="font-medium text-[var(--color-text)] xl:hidden">Updated: </span>
-                    {new Date(report.updatedAt).toLocaleDateString()}
+                    {formatUtcDate(report.updatedAt, timezone)}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button type="button" size="sm" onClick={() => onOpenReport(report)}>
@@ -149,7 +160,7 @@ export function SavedReportsWorkspace({ reports, templates, onOpenReport, onRequ
                       <Copy className="h-4 w-4" />
                       Duplicate
                     </Button>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => deleteReport.mutate(report.id)} disabled={deleteReport.isPending}>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setPendingDelete(report)} disabled={deleteReport.isPending}>
                       <Trash2 className="h-4 w-4" />
                       Delete
                     </Button>
@@ -160,6 +171,16 @@ export function SavedReportsWorkspace({ reports, templates, onOpenReport, onRequ
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete saved report?"
+        description={`"${pendingDelete?.title ?? ""}" will be permanently deleted.`}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) deleteReport.mutate(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+      />
     </section>
   );
 }

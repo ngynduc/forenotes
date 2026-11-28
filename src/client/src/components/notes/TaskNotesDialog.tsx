@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import {
@@ -105,7 +106,7 @@ export function TaskNotesDialog({ open, onOpenChange, incidentId, task }: TaskNo
         )}
 
         {loading ? (
-          <p className="py-12 text-center text-sm text-[var(--color-text-muted)]">Loading note...</p>
+          <Spinner label="Loading note…" />
         ) : (
           <MarkdownEditor value={content} onChange={setContent} onUploadImage={handleUploadImage} />
         )}

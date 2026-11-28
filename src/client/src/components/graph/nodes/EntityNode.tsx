@@ -5,10 +5,10 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_ENTITY_ICON, ENTITY_ICON_MAP } from "../entityVisuals";
 
 const SEVERITY_COLORS: Record<string, string> = {
-  critical: "border-[var(--color-danger)]",
-  high: "border-[var(--color-danger)]",
-  medium: "border-[var(--color-warning)]",
-  low: "border-[var(--color-primary)]",
+  critical: "border-[var(--color-severity-critical)]",
+  high: "border-[var(--color-severity-high)]",
+  medium: "border-[var(--color-severity-medium)]",
+  low: "border-[var(--color-severity-low)]",
 };
 
 export function EntityNode({ data, selected }: NodeProps) {
@@ -44,17 +44,17 @@ export function EntityNode({ data, selected }: NodeProps) {
         <span className="min-w-0 text-xs font-semibold leading-snug [overflow-wrap:anywhere]">{node.label}</span>
       </div>
       {node.subtitle && (
-        <p className="mt-1 pl-6 text-[10px] leading-snug text-[var(--color-text-muted)] [overflow-wrap:anywhere]">
+        <p className="mt-1 pl-6 text-[11px] leading-snug text-[var(--color-text-muted)] [overflow-wrap:anywhere]">
           {node.subtitle}
         </p>
       )}
       {node.status && (
-        <Badge variant="secondary" className="mt-1 text-[10px]">
+        <Badge variant="secondary" className="mt-1 text-[11px]">
           {node.status}
         </Badge>
       )}
       {node.supportingCount ? (
-        <p className="mt-1 text-[10px] font-medium text-[var(--color-primary)]">
+        <p className="mt-1 text-[11px] font-medium text-[var(--color-primary)]">
           {node.isExpanded ? "−" : "+"} {node.supportingCount} supporting event{node.supportingCount === 1 ? "" : "s"}
         </p>
       ) : null}

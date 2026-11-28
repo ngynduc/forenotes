@@ -66,7 +66,9 @@ export function AppShell() {
           {expanded && <span className="text-sm font-bold tracking-tight">Forenotes</span>}
           <button
             onClick={toggleSidebar}
-            className="rounded p-1 hover:bg-[var(--color-surface-muted)]"
+            aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
+            aria-expanded={expanded}
+            className="rounded p-1 hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
           >
             {expanded ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
           </button>
@@ -77,9 +79,11 @@ export function AppShell() {
               key={item.to}
               to={item.to}
               end={item.to === "/"}
+              aria-label={item.label}
+              title={expanded ? undefined : item.label}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-3 px-3 py-2 text-sm transition-colors",
+                  "flex items-center gap-3 px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-primary)]",
                   isActive
                     ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-strong)] font-medium"
                     : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text)]"
@@ -89,14 +93,14 @@ export function AppShell() {
               <span className="relative inline-flex shrink-0">
                 <item.icon className="h-4 w-4" />
                 {!expanded && item.to === "/notifications" && unreadNotifications > 0 && (
-                  <span className="absolute -right-2 -top-2 rounded bg-[var(--color-danger)] px-1 text-[10px] font-bold leading-4 text-[var(--color-danger-foreground)]">
+                  <span className="absolute -right-2 -top-2 rounded bg-[var(--color-danger)] px-1 text-[11px] font-bold leading-4 text-[var(--color-danger-foreground)]">
                     {unreadLabel}
                   </span>
                 )}
               </span>
               {expanded && <span>{item.label}</span>}
               {expanded && item.to === "/notifications" && unreadNotifications > 0 && (
-                <span className="ml-auto rounded bg-[var(--color-danger)] px-1.5 py-0.5 text-[10px] font-bold leading-none text-[var(--color-danger-foreground)]">
+                <span className="ml-auto rounded bg-[var(--color-danger)] px-1.5 py-0.5 text-[11px] font-bold leading-none text-[var(--color-danger-foreground)]">
                   {unreadLabel}
                 </span>
               )}
@@ -132,7 +136,7 @@ export function AppShell() {
             >
               <item.icon className="h-4 w-4" />
               {item.to === "/notifications" && unreadNotifications > 0 && (
-                <span className="absolute right-0.5 top-0.5 rounded bg-[var(--color-danger)] px-1 text-[10px] font-bold leading-4 text-[var(--color-danger-foreground)]">
+                <span className="absolute right-0.5 top-0.5 rounded bg-[var(--color-danger)] px-1 text-[11px] font-bold leading-4 text-[var(--color-danger-foreground)]">
                   {unreadLabel}
                 </span>
               )}
@@ -143,14 +147,24 @@ export function AppShell() {
         {/* Flash message */}
         {flash && (
           <div
+            role={flash.kind === "error" ? "alert" : "status"}
+            aria-live={flash.kind === "error" ? "assertive" : "polite"}
             className={cn(
-              "px-4 py-2 text-sm",
+              "flex items-start justify-between gap-3 px-4 py-2 text-sm",
               flash.kind === "success" && "bg-[var(--color-success-soft)] text-[var(--color-primary-strong)]",
               flash.kind === "error" && "bg-[var(--color-danger-soft)] text-[var(--color-danger)]",
               flash.kind === "info" && "bg-[var(--color-primary-soft)] text-[var(--color-primary)]"
             )}
           >
-            {flash.message}
+            <span>{flash.message}</span>
+            <button
+              type="button"
+              aria-label="Dismiss message"
+              onClick={() => useUIStore.getState().setFlash(null)}
+              className="rounded px-1 leading-none hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+            >
+              ×
+            </button>
           </div>
         )}
 

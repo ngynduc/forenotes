@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/Input";
-import { Badge } from "@/components/ui/Badge";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/Button";
 import type { ColumnDef } from "@/config/table-definitions";
 
@@ -21,14 +21,6 @@ interface DataTableProps {
   selectedRowId?: string | null;
   searchable?: boolean;
   pageSize?: number;
-}
-
-function getBadgeVariant(value: string): "success" | "warning" | "danger" | "secondary" | "default" {
-  const v = value.toLowerCase();
-  if (["open", "active", "online", "confirmed", "done"].includes(v)) return "success";
-  if (["in_progress", "medium", "contained"].includes(v)) return "warning";
-  if (["critical", "high", "closed", "compromised", "locked", "blocked"].includes(v)) return "danger";
-  return "secondary";
 }
 
 export function DataTable({
@@ -113,23 +105,30 @@ export function DataTable({
       {!hasTableRows ? (
         <p className="py-8 text-center text-sm text-[var(--color-text-muted)]">{emptyLabel}</p>
       ) : (
-        <div className="overflow-x-auto rounded-[var(--radius-sm)] border border-[var(--color-border)]">
+        <div className="max-h-[70vh] overflow-auto rounded-[var(--radius-sm)] border border-[var(--color-border)]">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-muted)]">
                 {columns.map((col) => (
                   <th
                     key={col.key}
-                    className="cursor-pointer px-3 py-2 text-left font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                    onClick={() => toggleSort(col)}
+                    scope="col"
+                    aria-sort={col.sortKey && sortKey === col.sortKey ? (sortDir === "asc" ? "ascending" : "descending") : col.sortKey ? "none" : undefined}
+                    className="sticky top-0 z-10 bg-[var(--color-surface-muted)] px-3 py-2 text-left font-medium text-[var(--color-text-muted)]"
                   >
-                    {col.label}
-                    {sortKey === col.sortKey && (
-                      <span className="ml-1">{sortDir === "asc" ? "↑" : "↓"}</span>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => toggleSort(col)}
+                      className="rounded-sm hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+                    >
+                      {col.label}
+                      {sortKey === col.sortKey && (
+                        <span className="ml-1" aria-hidden="true">{sortDir === "asc" ? "↑" : "↓"}</span>
+                      )}
+                    </button>
                   </th>
                 ))}
-                {renderRowActions && <th className="px-3 py-2 text-right font-medium text-[var(--color-text-muted)]">Actions</th>}
+                {renderRowActions && <th className="sticky top-0 z-10 bg-[var(--color-surface-muted)] px-3 py-2 text-right font-medium text-[var(--color-text-muted)]">Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -143,15 +142,23 @@ export function DataTable({
                     selectedRowId && String(row.id ?? "") === selectedRowId && "bg-[var(--color-primary-soft)]/40"
                   )}
                   onClick={() => onRowClick?.(row)}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  onKeyDown={onRowClick ? (event) => {
+                    if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                      event.preventDefault();
+                      onRowClick(row);
+                    }
+                  } : undefined}
                 >
                   {columns.map((col) => (
                     <td
                       key={col.key}
                       className={cn(
-                        "px-3 py-2",
+                        "max-w-[32ch] truncate px-3 py-2",
                         col.title && "font-medium",
                         col.editable && onRowDoubleClick && "cursor-text hover:bg-[var(--color-surface-subtle)]"
                       )}
+                      title={typeof row[col.key] === "string" ? String(row[col.key]) : undefined}
                       onDoubleClick={() => col.editable && onRowDoubleClick?.(row, col)}
                     >
                       {renderCellContent?.(row, col, renderCell(col, row)) ?? renderCell(col, row)}
@@ -245,7 +252,7 @@ function renderCell(col: ColumnDef, row: Record<string, unknown>) {
   const raw = row[col.key];
   if (col.format) return <>{col.format(raw, row)}</>;
   if (col.badge && raw) {
-    return <Badge variant={getBadgeVariant(String(raw))}>{String(raw)}</Badge>;
+    return <StatusBadge value={String(raw)} />;
   }
   return <>{raw != null ? String(raw) : "—"}</>;
 }

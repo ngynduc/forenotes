@@ -9,7 +9,7 @@ import {
   updateEvidence, updateHypothesis, updateObservation
 } from "../services/investigationService.js";
 import { listAgentActions } from "../services/agentActionService.js";
-import { requireCasePermission } from "../permissions/permissionService.js";
+import { requireCasePermission, requirePermission } from "../permissions/permissionService.js";
 import { getRequiredParam } from "./params.js";
 
 const tokenSchema = z.object({
@@ -48,7 +48,9 @@ export function createInvestigationRoutes(database: Database) {
   }));
   router.post("/api/mcp-tokens", asyncHandler(async (request, response) => {
     const user = await getAuthenticatedUser(request, database);
-    const created = await createMcpToken(database, user.id, tokenSchema.parse(request.body));
+    const input = tokenSchema.parse(request.body);
+    if (input.scope === "read_write") await requirePermission(database, user, "investigation:write");
+    const created = await createMcpToken(database, user.id, input);
     response.status(201).json(created);
   }));
   router.delete("/api/mcp-tokens/:tokenId", asyncHandler(async (request, response) => {

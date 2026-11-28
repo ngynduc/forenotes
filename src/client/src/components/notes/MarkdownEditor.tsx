@@ -181,11 +181,12 @@ function escapeAltText(value: string) {
   return value.replace(/[[\]\\]/g, "").trim() || "image";
 }
 
-function safeMarkdownUrl(uri: string) {
+export function safeMarkdownUrl(uri: string) {
   if (uri.startsWith("/uploads/")) {
     return `/api${uri}`;
   }
-  if (uri.startsWith("/") || uri.startsWith("http://") || uri.startsWith("https://")) {
+  // Same-origin paths only: external or protocol-relative (//host) images would let any member plant a tracking pixel.
+  if (uri.startsWith("/") && !uri.startsWith("//")) {
     return uri;
   }
   return "";

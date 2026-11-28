@@ -7,12 +7,12 @@ interface BreakdownBarProps {
 
 const COLORS: Record<string, string> = {
   open: "var(--color-status-open)",
-  closed: "var(--color-text-soft)",
-  critical: "var(--color-danger)",
-  high: "var(--color-warning)",
-  medium: "var(--color-warning)",
-  low: "var(--color-primary)",
-  draft: "var(--color-text-soft)",
+  closed: "var(--color-status-todo)",
+  critical: "var(--color-severity-critical)",
+  high: "var(--color-severity-high)",
+  medium: "var(--color-severity-medium)",
+  low: "var(--color-severity-low)",
+  draft: "var(--color-status-todo)",
   confirmed: "var(--color-status-confirmed)",
   false_positive: "var(--color-status-false-positive)",
   resolved: "var(--color-status-done)",
@@ -26,10 +26,16 @@ const FALLBACK_COLOR = "var(--color-primary)";
 
 export function BreakdownBar({ label, items }: BreakdownBarProps) {
   const total = items.reduce((s, i) => s + i.count, 0);
-  if (total === 0) return null;
+  if (total === 0) {
+    return (
+      <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--color-border)] p-3 text-xs text-[var(--color-text-muted)]">
+        {label}: no data yet.
+      </div>
+    );
+  }
 
   return (
-    <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm">
+    <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm">
       <div className="mb-4 flex items-center justify-between">
         <h3 className="text-sm font-semibold text-[var(--color-text)]">{label}</h3>
         <span className="font-mono text-xs font-semibold text-[var(--color-text-muted)]">{total} total</span>

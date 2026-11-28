@@ -51,41 +51,41 @@ export async function searchAccessibleRecords(database: Database, user: Authenti
           inner join accessible_incidents ai on ai.id = teat.incident_id
           where ${attackTagMatch}
         )
-        select 'finding' as entity_type, f.id as entity_id, f.title as title, ai.case_name, ai.incident_name, f.description as snippet
+        select 'finding' as entity_type, f.id as entity_id, f.title as title, ai.case_name, ai.incident_name, substring(f.description, 1, 200) as snippet
         from findings f
         inner join accessible_incidents ai on ai.id = f.incident_id
         where f.title ilike $3
           or coalesce(f.description, '') ilike $3
           or f.id in (select id from matching_finding_ids)
         union all
-        select 'timeline_event', t.id, t.title, ai.case_name, ai.incident_name, t.description
+        select 'timeline_event', t.id, t.title, ai.case_name, ai.incident_name, substring(t.description, 1, 200)
         from timeline_events t
         inner join accessible_incidents ai on ai.id = t.incident_id
         where t.title ilike $3
           or coalesce(t.description, '') ilike $3
           or t.id in (select id from matching_timeline_ids)
         union all
-        select 'indicator', i.id, i.value, ai.case_name, ai.incident_name, i.description
+        select 'indicator', i.id, i.value, ai.case_name, ai.incident_name, substring(i.description, 1, 200)
         from indicators i
         inner join accessible_incidents ai on ai.id = i.incident_id
         where i.value ilike $3 or coalesce(i.description, '') ilike $3
         union all
-        select 'query', q.id, q.name, ai.case_name, ai.incident_name, q.description
+        select 'query', q.id, q.name, ai.case_name, ai.incident_name, substring(q.description, 1, 200)
         from queries q
         inner join accessible_incidents ai on ai.id = q.incident_id
         where q.name ilike $3 or q.query_body ilike $3 or coalesce(q.description, '') ilike $3
         union all
-        select 'task', tk.id, tk.title, ai.case_name, ai.incident_name, tk.description
+        select 'task', tk.id, tk.title, ai.case_name, ai.incident_name, substring(tk.description, 1, 200)
         from tasks tk
         inner join accessible_incidents ai on ai.id = tk.incident_id
         where tk.title ilike $3 or coalesce(tk.description, '') ilike $3
         union all
-        select 'system', s.id, s.hostname, ai.case_name, ai.incident_name, coalesce(s.os, s.owner, s.notes)
+        select 'system', s.id, s.hostname, ai.case_name, ai.incident_name, substring(coalesce(s.os, s.owner, s.notes), 1, 200)
         from systems s
         inner join accessible_incidents ai on ai.id = s.incident_id
         where s.hostname ilike $3 or coalesce(s.os, '') ilike $3 or coalesce(s.owner, '') ilike $3 or coalesce(s.notes, '') ilike $3
         union all
-        select 'account', a.id, a.username, ai.case_name, ai.incident_name, coalesce(a.domain, a.status, a.owner, a.notes)
+        select 'account', a.id, a.username, ai.case_name, ai.incident_name, substring(coalesce(a.domain, a.status, a.owner, a.notes), 1, 200)
         from accounts a
         inner join accessible_incidents ai on ai.id = a.incident_id
         where a.username ilike $3 or coalesce(a.domain, '') ilike $3 or coalesce(a.status, '') ilike $3 or coalesce(a.owner, '') ilike $3 or coalesce(a.notes, '') ilike $3
@@ -144,41 +144,41 @@ export async function searchAccessibleRecords(database: Database, user: Authenti
           where ${attackTagMatch}
         )
         select * from (
-          select 'finding' as entity_type, f.id as entity_id, f.title as title, ai.case_name, ai.incident_name, f.description as snippet
+          select 'finding' as entity_type, f.id as entity_id, f.title as title, ai.case_name, ai.incident_name, substring(f.description, 1, 200) as snippet
           from findings f
           inner join accessible_incidents ai on ai.id = f.incident_id
           where f.title ilike $3
             or coalesce(f.description, '') ilike $3
             or f.id in (select id from matching_finding_ids)
           union all
-          select 'timeline_event', t.id, t.title, ai.case_name, ai.incident_name, t.description
+          select 'timeline_event', t.id, t.title, ai.case_name, ai.incident_name, substring(t.description, 1, 200)
           from timeline_events t
           inner join accessible_incidents ai on ai.id = t.incident_id
           where t.title ilike $3
             or coalesce(t.description, '') ilike $3
             or t.id in (select id from matching_timeline_ids)
           union all
-          select 'indicator', i.id, i.value, ai.case_name, ai.incident_name, i.description
+          select 'indicator', i.id, i.value, ai.case_name, ai.incident_name, substring(i.description, 1, 200)
           from indicators i
           inner join accessible_incidents ai on ai.id = i.incident_id
           where i.value ilike $3 or coalesce(i.description, '') ilike $3
           union all
-          select 'query', q.id, q.name, ai.case_name, ai.incident_name, q.description
+          select 'query', q.id, q.name, ai.case_name, ai.incident_name, substring(q.description, 1, 200)
           from queries q
           inner join accessible_incidents ai on ai.id = q.incident_id
           where q.name ilike $3 or q.query_body ilike $3 or coalesce(q.description, '') ilike $3
           union all
-          select 'task', tk.id, tk.title, ai.case_name, ai.incident_name, tk.description
+          select 'task', tk.id, tk.title, ai.case_name, ai.incident_name, substring(tk.description, 1, 200)
           from tasks tk
           inner join accessible_incidents ai on ai.id = tk.incident_id
           where tk.title ilike $3 or coalesce(tk.description, '') ilike $3
           union all
-          select 'system', s.id, s.hostname, ai.case_name, ai.incident_name, coalesce(s.os, s.owner, s.notes)
+          select 'system', s.id, s.hostname, ai.case_name, ai.incident_name, substring(coalesce(s.os, s.owner, s.notes), 1, 200)
           from systems s
           inner join accessible_incidents ai on ai.id = s.incident_id
           where s.hostname ilike $3 or coalesce(s.os, '') ilike $3 or coalesce(s.owner, '') ilike $3 or coalesce(s.notes, '') ilike $3
           union all
-          select 'account', a.id, a.username, ai.case_name, ai.incident_name, coalesce(a.domain, a.status, a.owner, a.notes)
+          select 'account', a.id, a.username, ai.case_name, ai.incident_name, substring(coalesce(a.domain, a.status, a.owner, a.notes), 1, 200)
           from accounts a
           inner join accessible_incidents ai on ai.id = a.incident_id
           where a.username ilike $3 or coalesce(a.domain, '') ilike $3 or coalesce(a.status, '') ilike $3 or coalesce(a.owner, '') ilike $3 or coalesce(a.notes, '') ilike $3
@@ -195,7 +195,7 @@ export async function searchAccessibleRecords(database: Database, user: Authenti
           inner join case_members cm on cm.case_id = c.id and cm.user_id = $1
           where ${attackTagMatch}
           union all
-          select 'incident', i.id, i.name, c.case_name, i.name as incident_name, i.summary
+          select 'incident', i.id, i.name, c.case_name, i.name as incident_name, substring(i.summary, 1, 200)
           from incidents i
           inner join cases c on c.id = i.case_id
           inner join incident_members im on im.incident_id = i.id and im.user_id = $1
@@ -244,52 +244,52 @@ export async function searchAccessibleRecords(database: Database, user: Authenti
         where ${attackTagMatchGlobal}
       )
       select * from (
-        select 'finding' as entity_type, f.id as entity_id, f.title as title, ai.case_name, ai.incident_name, f.description as snippet
+        select 'finding' as entity_type, f.id as entity_id, f.title as title, ai.case_name, ai.incident_name, substring(f.description, 1, 200) as snippet
         from findings f
         inner join accessible_incidents ai on ai.id = f.incident_id
         where f.title ilike $2
           or coalesce(f.description, '') ilike $2
           or f.id in (select id from matching_finding_ids)
         union all
-        select 'timeline_event', t.id, t.title, ai.case_name, ai.incident_name, t.description
+        select 'timeline_event', t.id, t.title, ai.case_name, ai.incident_name, substring(t.description, 1, 200)
         from timeline_events t
         inner join accessible_incidents ai on ai.id = t.incident_id
         where t.title ilike $2
           or coalesce(t.description, '') ilike $2
           or t.id in (select id from matching_timeline_ids)
         union all
-        select 'indicator', i.id, i.value, ai.case_name, ai.incident_name, i.description
+        select 'indicator', i.id, i.value, ai.case_name, ai.incident_name, substring(i.description, 1, 200)
         from indicators i
         inner join accessible_incidents ai on ai.id = i.incident_id
         where i.value ilike $2 or coalesce(i.description, '') ilike $2
         union all
-        select 'query', q.id, q.name, ai.case_name, ai.incident_name, q.description
+        select 'query', q.id, q.name, ai.case_name, ai.incident_name, substring(q.description, 1, 200)
         from queries q
         inner join accessible_incidents ai on ai.id = q.incident_id
         where q.name ilike $2 or q.query_body ilike $2 or coalesce(q.description, '') ilike $2
         union all
-        select 'task', tk.id, tk.title, ai.case_name, ai.incident_name, tk.description
+        select 'task', tk.id, tk.title, ai.case_name, ai.incident_name, substring(tk.description, 1, 200)
         from tasks tk
         inner join accessible_incidents ai on ai.id = tk.incident_id
         where tk.title ilike $2 or coalesce(tk.description, '') ilike $2
         union all
-        select 'system', s.id, s.hostname, ai.case_name, ai.incident_name, coalesce(s.os, s.owner, s.notes)
+        select 'system', s.id, s.hostname, ai.case_name, ai.incident_name, substring(coalesce(s.os, s.owner, s.notes), 1, 200)
         from systems s
         inner join accessible_incidents ai on ai.id = s.incident_id
         where s.hostname ilike $2 or coalesce(s.os, '') ilike $2 or coalesce(s.owner, '') ilike $2 or coalesce(s.notes, '') ilike $2
         union all
-        select 'account', a.id, a.username, ai.case_name, ai.incident_name, coalesce(a.domain, a.status, a.owner, a.notes)
+        select 'account', a.id, a.username, ai.case_name, ai.incident_name, substring(coalesce(a.domain, a.status, a.owner, a.notes), 1, 200)
         from accounts a
         inner join accessible_incidents ai on ai.id = a.incident_id
         where a.username ilike $2 or coalesce(a.domain, '') ilike $2 or coalesce(a.status, '') ilike $2 or coalesce(a.owner, '') ilike $2 or coalesce(a.notes, '') ilike $2
         union all
-        select 'incident', i.id, i.name, c.case_name, i.name as incident_name, i.summary
+        select 'incident', i.id, i.name, c.case_name, i.name as incident_name, substring(i.summary, 1, 200)
         from incidents i
         inner join incident_members im on im.incident_id = i.id and im.user_id = $1
         inner join cases c on c.id = i.case_id
         where i.name ilike $2 or coalesce(i.summary, '') ilike $2
         union all
-        select 'case', c.id, c.case_name, c.case_name, '(case scope)' as incident_name, c.summary
+        select 'case', c.id, c.case_name, c.case_name, '(case scope)' as incident_name, substring(c.summary, 1, 200)
         from cases c
         inner join case_members cm on cm.case_id = c.id and cm.user_id = $1
         where c.case_name ilike $2 or coalesce(c.client_name, '') ilike $2 or coalesce(c.summary, '') ilike $2

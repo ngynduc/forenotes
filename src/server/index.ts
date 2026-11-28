@@ -11,6 +11,10 @@ const server = app.listen(env.PORT, env.APP_HOST, () => {
   process.stdout.write(`Forenotes API listening on http://${env.APP_HOST}:${env.PORT}\n`);
 });
 
+// Bound slow-body clients; this covers receiving the request only, so streamed LLM responses are unaffected.
+server.headersTimeout = 30_000;
+server.requestTimeout = 60_000;
+
 process.on("unhandledRejection", (reason) => log("unhandled_rejection", reason));
 process.on("uncaughtException", (error) => {
   log("uncaught_exception", error);

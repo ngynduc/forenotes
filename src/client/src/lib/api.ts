@@ -428,7 +428,7 @@ export interface CreateReportInput {
   timezone?: string | null;
   markdown: string;
   generationMode: "deterministic" | "llm";
-  generatedContext: ReportContext;
+  generatedContext?: ReportContext;
   unresolvedPlaceholders?: string[];
 }
 
@@ -1572,6 +1572,11 @@ class ApiClient {
   listReports = async (incidentId: string) => {
     const payload = await this.request<{ reports: RawIncidentReport[] }>(`/incidents/${incidentId}/reports`);
     return { reports: payload.reports.map(normalizeReport) };
+  };
+
+  getReport = async (incidentId: string, reportId: string) => {
+    const payload = await this.request<{ report: RawIncidentReport }>(`/incidents/${incidentId}/reports/${reportId}`);
+    return { report: normalizeReport(payload.report) };
   };
 
   createReport = async (incidentId: string, data: CreateReportInput) => {

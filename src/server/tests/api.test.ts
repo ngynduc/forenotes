@@ -2391,7 +2391,7 @@ describe("Forenotes API", () => {
       .set("x-user-id", commanderId)
       .set("content-type", "image/png")
       .set("x-filename", "paste.png")
-      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
     expect(uploadResponse.status).toBe(201);
     expect(uploadResponse.body.filename).toBe("paste.png");
@@ -2432,7 +2432,7 @@ describe("Forenotes API", () => {
       .set("x-user-id", commanderId)
       .set("content-type", "image/png")
       .set("x-filename", "report-paste.png")
-      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
     expect(uploadResponse.status).toBe(201);
     expect(uploadResponse.body.filename).toBe("report-paste.png");
