@@ -7,6 +7,7 @@ description: Quick reference for required and optional Forenotes runtime configu
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
+| `TRUST_PROXY` | No | Proxy hop count (for example `1`), `true`, or an address list; set behind a reverse proxy so login throttling sees client addresses |
 | `FORENOTES_IMAGE` | Yes | Pinned container image: `ngynduc/forenotes:<image-tag>` |
 | `APP_HOST` | No | Listen address inside the container; defaults to `0.0.0.0` |
 | `APP_PORT` | No | Application port; defaults to `3000` in production Compose |

@@ -35,15 +35,11 @@ Manual links should explain why two records are connected. Avoid creating links 
 
 ## Review the graph
 
-![Graph showing findings only](/user-guide/graph-findings.png)
+From 0.2.7 the graph shows **timeline events**, not findings. Confirming a finding creates one linked timeline event; unconfirmed findings do not appear. The graph opens with primary events, so large incidents stay readable. Click an event to reveal what is directly connected to it: systems, accounts, indicators, tasks, and tags. Click it again, or the empty canvas, to return. Clicking another event switches the focus.
 
-The relationship graph opens with **findings only**, so large incidents stay readable. Click a finding to reveal what is directly connected to it: its timeline events, systems, accounts, indicators, tasks, and tags. Click the same finding again, or the empty canvas, to return to findings only. Clicking another finding switches the focus. Selecting a revealed node opens it in the inspector without changing the focus.
-
-![Graph focused on one finding](/user-guide/graph-focused.png)
+Findings confirmed before 0.2.7 have no linked event; set them to draft and confirm again.
 
 The **Inspect** panel on the right shows the selected node's details and its linked entities, with each link's type and whether it is derived or manual.
-
-Findings are arranged in a grid with the focused finding's related records in rows below it, placed by measured size so nodes never overlap. The layout is recalculated whenever the focus changes.
 
 A primary timeline event with supporting events shows a count. Click it to expand or collapse its supporting events.
 

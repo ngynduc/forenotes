@@ -23,13 +23,13 @@ Record the current image pins with the backup. Keep the existing deployment dire
 Run from the existing deployment directory:
 
 ```bash
-TARGET_RELEASE_TAG='<target-release-tag>'
+TARGET_RELEASE_TAG=v0.2.7
 curl -fsSLo docker-compose.prod.yml.next \
   "https://raw.githubusercontent.com/ngynduc/forenotes/$TARGET_RELEASE_TAG/docker-compose.prod.yml"
 diff -u docker-compose.prod.yml docker-compose.prod.yml.next
 ```
 
-Replace `<target-release-tag>` with the selected Git tag, without angle brackets. Review the diff and reapply any intentional local configuration, such as external-database wiring, before replacing the file. `diff` exits with status 1 when files differ.
+Rerunning `install.sh` does not upgrade an existing install, so follow these steps. Review the diff and reapply any intentional local configuration, such as external-database wiring, before replacing the file. `diff` exits with status 1 when files differ.
 
 ```bash
 mv docker-compose.prod.yml.next docker-compose.prod.yml
@@ -42,10 +42,10 @@ Changing only the app image cannot add services missing from an older Compose fi
 Edit the existing `.env.production`:
 
 ```dotenv
-FORENOTES_IMAGE=ngynduc/forenotes:<target-image-tag>
+FORENOTES_IMAGE=ngynduc/forenotes:0.2.7
 ```
 
-Replace `<target-image-tag>` with the published Docker version without the Git tag's `v` prefix. Leave existing passwords, keys, and provider settings intact.
+The Docker tag has no `v` prefix. Behind a reverse proxy, you can also set `TRUST_PROXY=1`. Leave existing passwords, keys, and provider settings intact.
 
 Upgrading from 0.2.5 or earlier: the separate report LLM service is gone. Delete `FORENOTES_REPORT_LLM_IMAGE` and `LITELLM_SERVICE_URL` from `.env.production` (they are ignored if left). Your `LLM_*` settings and users' saved provider settings keep working; a custom provider name without `LLM_API_ENDPOINT` now needs that endpoint set. See [LLM settings](/docs/admin/llm-settings/).
 
