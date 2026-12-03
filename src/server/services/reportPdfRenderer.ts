@@ -72,6 +72,25 @@ const sanitizeOptions: sanitizeHtml.IOptions = {
   }
 };
 
+// Template only, never report content. No script, foreignObject, use, href or event attributes.
+const svgTags = ["svg", "g", "path", "circle", "ellipse", "line", "polyline", "polygon", "rect", "text", "tspan", "defs", "lineargradient", "radialgradient", "stop"];
+const svgAttributes = [
+  "viewbox", "preserveaspectratio", "xmlns", "width", "height", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "d", "points",
+  "transform", "fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "stroke-dasharray", "stroke-linecap", "stroke-linejoin",
+  "opacity", "offset", "stop-color", "stop-opacity", "gradientunits", "gradienttransform", "text-anchor", "dominant-baseline",
+  "font-family", "font-size", "font-weight", "letter-spacing"
+];
+
+const templateSanitizeOptions: sanitizeHtml.IOptions = {
+  ...sanitizeOptions,
+  allowedTags: [...allowedTemplateTags, "header", ...svgTags],
+  allowedAttributes: {
+    ...(sanitizeOptions.allowedAttributes as Record<string, string[]>),
+    "*": ["class", "id", "aria-hidden"],
+    ...Object.fromEntries(svgTags.map((tag) => [tag, svgAttributes]))
+  }
+};
+
 export const DEFAULT_PDF_CSS = `
 @page {
   size: A4;
@@ -551,11 +570,11 @@ export function renderPdfHtml(input: {
 }) {
   const replacements: Record<string, string> = {
     "report.title": escapeHtml(input.report.title || "Not provided"),
-    "report.type": escapeHtml(input.report.type || "Not provided"),
-    "report.generatedAt": escapeHtml(input.report.generatedAt || "Not provided"),
+    "report.type": escapeHtml(capitalize(input.report.type || "Not provided")),
+    "report.generatedAt": escapeHtml(formatTimestamp(input.report.generatedAt || "Not provided")),
     "incident.name": escapeHtml(input.incident.name || "Not provided"),
     "incident.clientName": escapeHtml(input.incident.clientName || "Not provided"),
-    "incident.status": escapeHtml(input.incident.status || "Not provided"),
+    "incident.status": escapeHtml(capitalize(input.incident.status || "Not provided")),
     "page.css": sanitizeCss(input.css || DEFAULT_PDF_CSS),
     content: `<div class="forenotes-markdown">${renderMarkdownToSanitizedHtml(input.report.markdown)}</div>`
   };
@@ -565,7 +584,8 @@ export function renderPdfHtml(input: {
     return replacements[key] ?? "Not provided";
   });
 
-  return stripRemoteImageSources(sanitizeHtml(rendered, sanitizeOptions));
+  // sanitize-html drops the doctype; without it the browser prints in quirks mode.
+  return `<!doctype html>\n${stripRemoteImageSources(sanitizeHtml(rendered, templateSanitizeOptions))}`;
 }
 
 function stripRemoteImageSources(html: string) {
@@ -578,6 +598,14 @@ function sanitizeCss(value: string) {
     .replace(/expression\s*\([^)]*\)/gi, "")
     .replace(/url\s*\(\s*(['"]?)\s*(?:javascript|file):[^)]+\)/gi, "")
     .replace(/@import[^;]+;/gi, "");
+}
+
+function capitalize(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function formatTimestamp(value: string) {
+  return value.replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):[\d.]+Z$/, "$1 $2 UTC");
 }
 
 function escapeHtml(value: string) {
