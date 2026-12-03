@@ -132,6 +132,47 @@ function mapFindingTimeField(field: FindingTimeFilter["field"]) {
   return field === "createdAt" ? "f.created_at" : "f.updated_at";
 }
 
+// A confirmed finding becomes a primary timeline event (once); the graph shows the event, not the finding.
+async function promoteFindingToTimeline(database: Database, user: AuthenticatedUser, finding: Record<string, any>) {
+  const existing = await database.query("select id from timeline_events where source_finding_id = $1", [finding.id]);
+  if (existing.rowCount) return;
+
+  const eventId = randomUUID();
+  await database.query(
+    `
+      insert into timeline_events (
+        id, incident_id, event_time, title, description, source, owner_user_id, created_by_user_id,
+        event_role, source_finding_id
+      ) values ($1, $2, now(), $3, $4, 'Confirmed finding', $5, $6, 'primary', $7)
+    `,
+    [eventId, finding.incident_id, finding.title, finding.description ?? null, finding.owner_user_id, user.id, finding.id]
+  );
+  await database.query(
+    `
+      insert into timeline_event_attack_tags (timeline_event_id, incident_id, attack_tag_id)
+      select $1, incident_id, attack_tag_id from finding_attack_tags where finding_id = $2
+      on conflict do nothing
+    `,
+    [eventId, finding.id]
+  );
+  await database.query(
+    `
+      insert into timeline_event_custom_tags (timeline_event_id, incident_id, case_id, custom_tag_id)
+      select $1, incident_id, case_id, custom_tag_id from finding_custom_tags where finding_id = $2
+      on conflict do nothing
+    `,
+    [eventId, finding.id]
+  );
+  await createAuditLog(database, {
+    actorUserId: user.id,
+    incidentId: finding.incident_id,
+    action: "timeline.create",
+    entityType: "timeline_event",
+    entityId: eventId,
+    afterJson: { promotedFromFindingId: finding.id }
+  });
+}
+
 export async function createFinding(database: Database, user: AuthenticatedUser, input: CreateFindingInput) {
   await requirePermission(database, user, "finding:create");
   await requireIncidentMembership(database, user.id, input.incidentId);
@@ -171,6 +212,16 @@ export async function createFinding(database: Database, user: AuthenticatedUser,
       ownerUserId
     }
   });
+
+  if (input.status === "confirmed") {
+    await promoteFindingToTimeline(database, user, {
+      id: findingId,
+      incident_id: input.incidentId,
+      title: input.title,
+      description: input.description,
+      owner_user_id: ownerUserId
+    });
+  }
 
   const memberResult = await database.query<{ user_id: string }>(
     "select user_id from incident_members where incident_id = $1 and user_id <> $2",
@@ -260,6 +311,10 @@ export async function updateFinding(
     beforeJson: existing.rows[0],
     afterJson: next
   });
+
+  if (next.status === "confirmed" && existing.rows[0].status !== "confirmed") {
+    await promoteFindingToTimeline(database, user, next);
+  }
 
   const memberResult = await database.query<{ user_id: string }>(
     "select user_id from incident_members where incident_id = $1 and user_id <> $2",

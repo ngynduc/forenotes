@@ -34,7 +34,7 @@ export function MetricCard({ label, count, to, variant = "default" }: MetricCard
     <button
       onClick={() => to && navigate(to)}
       className={cn(
-        "group relative flex min-h-32 flex-col overflow-hidden rounded-[10px] border p-4 text-left transition-[transform,border-color] duration-200 hover:-translate-y-0.5 active:scale-[0.96]",
+        "group relative flex min-h-32 flex-col overflow-hidden rounded-[var(--radius-md)] border p-4 text-left transition-[transform,border-color] duration-200 hover:-translate-y-0.5 active:scale-[0.96]",
         style.shell,
         to && "cursor-pointer",
         !to && "cursor-default"

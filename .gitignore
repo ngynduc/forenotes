@@ -5,8 +5,7 @@ node_modules/
 dist/
 vite.svg
 *.tsbuildinfo
-data/notes/
-data/uploads/
+data/
 
 # Local environment files
 .env

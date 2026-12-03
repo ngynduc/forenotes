@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Activity, AlertTriangle, Bot, CheckCircle2, Database, FlaskConical, Network, SearchCheck } from "lucide-react";
@@ -80,7 +81,7 @@ export default function InvestigationPage() {
         <div className="absolute inset-y-0 right-0 w-56 bg-[linear-gradient(135deg,transparent_20%,var(--color-primary-soft)_20%,var(--color-primary-soft)_22%,transparent_22%)] opacity-60" />
         <div className="relative flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--color-primary)]">Provenance ledger</p>
+            <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[var(--color-primary)]">Provenance ledger</p>
             <h2 className="mt-1 text-xl font-semibold">Investigation</h2>
             <p className="text-sm text-[var(--color-text-muted)]">Review the agent trail from source evidence to human-confirmed findings.</p>
           </div>
@@ -102,7 +103,7 @@ export default function InvestigationPage() {
         </select>
       </div>
 
-      {records.isLoading ? <p className="py-12 text-center text-sm text-[var(--color-text-muted)]">Loading investigation records…</p> : null}
+      {records.isLoading ? <Spinner label="Loading investigation records…" /> : null}
       {records.error ? <div className="rounded border border-[var(--color-danger)] bg-[var(--color-danger-soft)] p-4 text-sm text-[var(--color-danger)]">{records.error.message}</div> : null}
       {!records.isLoading && !records.error && !records.data?.items.length ? (
         <div className="rounded border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-10 text-center">
@@ -118,7 +119,7 @@ export default function InvestigationPage() {
           const editable = ["evidence", "observations", "hypotheses"].includes(tab) && can("investigation:write");
           return (
             <article key={record.id} className="grid gap-3 rounded border border-[var(--color-border)] bg-[var(--color-surface)] p-3 md:grid-cols-[10rem_minmax(0,1fr)_auto] md:items-center">
-              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
                 <p>{record.evidenceType ?? record.toolName ?? record.status ?? tab}</p>
                 {tab === "findings" && record.severity ? <div className="mt-1"><StatusBadge value={record.severity} /></div> : null}
                 <p className="mt-1 normal-case tracking-normal">{record.createdAt ? new Date(record.createdAt).toLocaleString() : record.id.slice(0, 8)}</p>

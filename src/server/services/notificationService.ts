@@ -152,7 +152,8 @@ export async function createNotification(database: Database, input: Notification
   }
 }
 
-export async function listNotifications(database: Database, userId: string) {
+export async function listNotifications(database: Database, userId: string, before?: string) {
+  const cursor = before && !Number.isNaN(Date.parse(before)) ? before : null;
   const result = await database.query(
     `
       select
@@ -180,9 +181,11 @@ export async function listNotifications(database: Database, userId: string) {
       left join cases c on c.id = i.case_id
       left join cases direct_case on n.entity_type = 'case' and direct_case.id = n.entity_id
       where n.recipient_user_id = $1
+        and ($2::timestamptz is null or n.created_at < $2::timestamptz)
       order by n.created_at desc
+      limit 200
     `,
-    [userId]
+    [userId, cursor]
   );
 
   return result.rows;

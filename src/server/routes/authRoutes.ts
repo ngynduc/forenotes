@@ -21,7 +21,9 @@ const loginSchema = z.object({
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 10;
-const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+const loginAttempts = new Map<string, { count: number; resetAt: number; lastFailedAt: number }>();
+const USERNAME_FREE_ATTEMPTS = 5;
+const USERNAME_MAX_BACKOFF_MS = 60_000;
 const LOGIN_CLEANUP_INTERVAL_MS = 60 * 1000;
 const LOGIN_MAX_TRACKED_KEYS = 10_000;
 let lastLoginCleanupAt = 0;
@@ -94,6 +96,16 @@ function checkLoginRateLimit(key: string) {
     loginAttempts.delete(key);
     return;
   }
+  if (key.startsWith("username:")) {
+    // Per-username backoff (capped) instead of a hard lockout, so strangers cannot lock an account for 15 minutes.
+    const delay = record.count > USERNAME_FREE_ATTEMPTS
+      ? Math.min(1000 * 2 ** (record.count - USERNAME_FREE_ATTEMPTS), USERNAME_MAX_BACKOFF_MS)
+      : 0;
+    if (Date.now() < record.lastFailedAt + delay) {
+      throw new AppError(429, "Too many failed login attempts. Try again shortly.");
+    }
+    return;
+  }
   if (record.count >= LOGIN_MAX_ATTEMPTS) {
     throw new AppError(429, "Too many failed login attempts. Try again later.");
   }
@@ -122,10 +134,11 @@ function recordFailedLogin(key: string) {
         loginAttempts.delete(oldestKey);
       }
     }
-    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS, lastFailedAt: now });
     return;
   }
   record.count += 1;
+  record.lastFailedAt = now;
 }
 
 function clearFailedLogin(key: string) {

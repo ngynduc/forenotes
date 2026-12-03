@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { useState } from "react";
 import { Bot, Check, Copy, KeyRound, ShieldOff, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -38,7 +39,7 @@ export function McpTokensPanel() {
           <h3 className="flex items-center gap-2 text-sm font-semibold"><Bot className="h-4 w-4" /> MCP access tokens</h3>
           <p className="text-xs text-[var(--color-text-muted)]">Issue revocable agent credentials. Tokens inherit your live permissions and case access.</p>
         </div>
-        <span className="rounded border border-[var(--color-border)] bg-[var(--color-background)] px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--color-text-muted)]">
+        <span className="rounded border border-[var(--color-border)] bg-[var(--color-background)] px-2 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--color-text-muted)]">
           one-time disclosure
         </span>
       </div>
@@ -64,7 +65,7 @@ export function McpTokensPanel() {
       </div>
 
       {createToken.error ? <p className="text-sm text-[var(--color-danger)]">{createToken.error.message}</p> : null}
-      {tokens.isLoading ? <p className="text-sm text-[var(--color-text-muted)]">Loading tokens…</p> : null}
+      {tokens.isLoading ? <Spinner label="Loading tokens…" /> : null}
       {!tokens.isLoading && !tokens.data?.tokens.length ? (
         <div className="rounded border border-dashed border-[var(--color-border)] p-4 text-sm text-[var(--color-text-muted)]">No MCP tokens. Create one when an agent needs access.</div>
       ) : null}

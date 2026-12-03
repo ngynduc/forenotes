@@ -596,7 +596,7 @@ function sanitizeCss(value: string) {
   return value
     .replace(/<\/?style\b[^>]*>/gi, "")
     .replace(/expression\s*\([^)]*\)/gi, "")
-    .replace(/url\s*\(\s*(['"]?)\s*(?:javascript|file):[^)]+\)/gi, "")
+    .replace(/url\s*\(\s*(['"]?)\s*(?:javascript|file|(?:https?:)?\/\/)[^)]*\)/gi, "")
     .replace(/@import[^;]+;/gi, "");
 }
 

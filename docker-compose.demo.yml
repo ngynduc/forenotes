@@ -38,7 +38,7 @@ services:
     env_file:
       - .env.demo
     ports:
-      - "${FORENOTES_DEMO_HOST_PORT:-3000}:3000"
+      - "127.0.0.1:${FORENOTES_DEMO_HOST_PORT:-3000}:3000"
     volumes:
       - forenotes_demo_data:/app/data
 

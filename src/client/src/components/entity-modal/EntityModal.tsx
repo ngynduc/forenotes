@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from "react";
-import CodeMirror from "@uiw/react-codemirror";
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
+
+const CodeMirror = lazy(() => import("@uiw/react-codemirror"));
 import {
   Dialog,
   DialogContent,
@@ -22,6 +23,7 @@ import { useIncidentMembers } from "@/hooks/use-incidents";
 import { EntityLinksSection } from "@/components/entity-modal/EntityLinksSection";
 import { EntityTagsSection } from "@/components/entity-modal/EntityTagsSection";
 import type { AttackTagItem, TagItem } from "@/lib/api";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { InvestigationDetailsPanel } from "@/components/entity-modal/InvestigationDetailsPanel";
 
 interface EntityModalProps {
@@ -36,6 +38,7 @@ interface EntityModalProps {
 export function EntityModal({ open, onOpenChange, definition, item, mode, onSuccess }: EntityModalProps) {
   const [form, setForm] = useState<Record<string, unknown>>({});
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const itemId = item?.id;
   const setFlash = useUIStore((s) => s.setFlash);
@@ -115,7 +118,11 @@ export function EntityModal({ open, onOpenChange, definition, item, mode, onSucc
         });
       }
       setFlash({ kind: "success", message: `${definition.label} saved.` });
-      qc.invalidateQueries();
+      qc.invalidateQueries({
+        predicate: (query) =>
+          ["incidents", "graph", "dashboard", "mitre-matrix", "audit-logs", "investigation", "notifications"].includes(String(query.queryKey[0]))
+          || (query.queryKey[0] === "cases" && query.queryKey[2] === "custom-tags"),
+      });
       onSuccess?.(extractSavedItem(response, definition.collection));
       onOpenChange(false);
     } catch (e) {
@@ -127,13 +134,17 @@ export function EntityModal({ open, onOpenChange, definition, item, mode, onSucc
 
   async function handleDelete() {
     if (!definition.delete || !item?.id) return;
-    if (!confirm(definition.deleteConfirmation ?? `Delete this ${definition.label.toLowerCase()}?`)) return;
+    setConfirmDeleteOpen(false);
     setSaving(true);
     try {
       const { url, method } = definition.delete(String(item.id));
       await requestApi(url, { method, headers: authHeaders() });
       setFlash({ kind: "success", message: definition.deleteSuccess ?? `${definition.label} deleted.` });
-      qc.invalidateQueries();
+      qc.invalidateQueries({
+        predicate: (query) =>
+          ["incidents", "graph", "dashboard", "mitre-matrix", "audit-logs", "investigation", "notifications"].includes(String(query.queryKey[0]))
+          || (query.queryKey[0] === "cases" && query.queryKey[2] === "custom-tags"),
+      });
       onSuccess?.();
       onOpenChange(false);
     } catch (e) {
@@ -234,6 +245,7 @@ export function EntityModal({ open, onOpenChange, definition, item, mode, onSucc
                       </button>
                     </div>
                     <div className="cm-editor-wrapper">
+                      <Suspense fallback={<div className="h-[260px] animate-pulse rounded border border-[var(--color-border)] bg-[var(--color-surface-muted)]" />}>
                       <CodeMirror
                         value={String(form[field.name] ?? "")}
                         onChange={(val) => updateField(field.name, val)}
@@ -247,6 +259,7 @@ export function EntityModal({ open, onOpenChange, definition, item, mode, onSucc
                         }}
                         placeholder={field.placeholder}
                       />
+                      </Suspense>
                     </div>
                   </div>
                 ) : (
@@ -279,7 +292,7 @@ export function EntityModal({ open, onOpenChange, definition, item, mode, onSucc
 
         <DialogFooter className="border-t border-[var(--color-border)] px-4 py-4 sm:px-6">
           {mode === "edit" && definition.delete && (
-            <Button variant="destructive" onClick={handleDelete} disabled={saving}>
+            <Button variant="destructive" onClick={() => setConfirmDeleteOpen(true)} disabled={saving}>
               {definition.deleteAction ?? "Delete"}
             </Button>
           )}
@@ -292,6 +305,13 @@ export function EntityModal({ open, onOpenChange, definition, item, mode, onSucc
           </Button>
         </DialogFooter>
       </DialogContent>
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={`Delete ${definition.label.toLowerCase()}?`}
+        description={definition.deleteConfirmation ?? `This ${definition.label.toLowerCase()} will be permanently deleted.`}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => void handleDelete()}
+      />
     </Dialog>
   );
 }

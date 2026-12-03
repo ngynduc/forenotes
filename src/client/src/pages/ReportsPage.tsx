@@ -1,3 +1,4 @@
+import { api } from "@/lib/api";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Download } from "lucide-react";
@@ -52,8 +53,10 @@ export default function ReportsPage() {
     return <ScopeGate required="incident" />;
   }
 
-  function openSavedReport(report: IncidentReport) {
-    setOpenedReportRequest({ report, token: Date.now() });
+  async function openSavedReport(report: IncidentReport) {
+    // The saved-reports list carries metadata only; load the body before editing.
+    const full = typeof report.markdown === "string" ? report : (await api.getReport(report.incidentId, report.id)).report;
+    setOpenedReportRequest({ report: full, token: Date.now() });
     setActiveTab("editor");
   }
 

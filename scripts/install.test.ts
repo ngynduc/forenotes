@@ -83,6 +83,19 @@ describe("production installer", () => {
     expect(environmentFile()).toBe(existing);
   });
 
+  it("refuses a compose file whose checksum does not match the pinned one", () => {
+    const tampered = path.join(workspace, "tampered.yml");
+    writeFileSync(tampered, "services: {}\n");
+    let failure: unknown;
+    try {
+      runInstaller({ TEST_COMPOSE_SOURCE: tampered });
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toMatchObject({ status: 1 });
+    expect(String((failure as { stderr: unknown }).stderr)).toContain("checksum mismatch");
+  });
+
   it("stops before starting containers or claiming success when pulling fails", () => {
     let failure: unknown;
     try {

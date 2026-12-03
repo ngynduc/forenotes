@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { newDb } from "pg-mem";
 import { runMigrations } from "../db/setup.js";
+import { resetUserPassword } from "../services/authService.js";
 import { authenticateMcpToken, createMcpToken, revokeMcpToken } from "../services/mcpTokenService.js";
 import type { Database } from "../db/types.js";
 
@@ -33,6 +34,12 @@ describe("MCP access tokens", () => {
     expect(stored.rows[0].token_hash).not.toContain(created.token);
     expect(created.token.startsWith(stored.rows[0].token_prefix)).toBe(true);
     expect((await authenticateMcpToken(pool, created.token)).user.id).toBe(userId);
+  });
+
+  it("revokes live tokens when the user's password is reset", async () => {
+    const created = await createMcpToken(pool, userId, { label: "Stolen", scope: "read_only" });
+    await resetUserPassword(pool, userId, { newPassword: "Another-Strong-Pass-123!", confirmPassword: "Another-Strong-Pass-123!" });
+    await expect(authenticateMcpToken(pool, created.token)).rejects.toThrow();
   });
 
   it("rejects revoked tokens immediately", async () => {

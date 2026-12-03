@@ -684,6 +684,7 @@ export function PdfTemplateWorkspace() {
               <iframe
                 title="HTML template preview"
                 srcDoc={previewPdfTemplate.data.html}
+                sandbox=""
                 className="pdf-preview-canvas h-[620px] w-full rounded border border-[var(--color-border)] bg-white"
               />
             ) : (

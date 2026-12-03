@@ -232,7 +232,8 @@ export const createReportSchema = z.object({
   timezone: z.string().min(1).nullable().optional(),
   markdown: z.string().min(1).max(10 * 1024 * 1024),
   generationMode: z.enum(["deterministic", "llm"]),
-  generatedContext: z.record(z.string(), z.unknown()),
+  // Optional: when omitted the server builds the context itself instead of trusting a client round trip.
+  generatedContext: z.record(z.string(), z.unknown()).optional(),
   unresolvedPlaceholders: z.array(z.string()).optional()
 });
 

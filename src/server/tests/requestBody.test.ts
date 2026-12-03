@@ -104,4 +104,18 @@ describe("JSON request body limits", () => {
     expect(response.status).toBe(413);
     expect(response.body).toEqual({ error: "Request body too large", details: null });
   });
+
+  it("rejects an unauthenticated image upload before opening a transaction", async () => {
+    const connect = vi.fn();
+    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
+    const app = createApp({ query: query as unknown as Database["query"], connect } as unknown as Database, { accessLogWriter: () => {} });
+
+    const response = await request(app)
+      .post("/api/incidents/incident-id/report-images")
+      .set("Content-Type", "image/png")
+      .send(Buffer.from("png"));
+
+    expect(response.status).toBe(401);
+    expect(connect).not.toHaveBeenCalled();
+  });
 });

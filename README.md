@@ -22,7 +22,7 @@ Open `http://localhost:3000`. The installer prints the admin password and saves 
 curl -fsSL https://raw.githubusercontent.com/ngynduc/forenotes/main/install.sh | bash -s -- --dir /opt/forenotes --port 8080
 ```
 
-The installer defaults to HTTP-friendly cookies for first boot. Put the app behind HTTPS and use `--secure-cookies` for a hardened deployment.
+The installer defaults to secure cookies; pass `--insecure-cookies` only for a plain-HTTP local install.
 
 Copy `.env.production.example` to `.env.production` and replace every placeholder secret before first boot. Production startup refuses checked-in database credentials, demo mode, header authentication, the default bootstrap admin password, and missing `FORENOTES_LLM_SECRET_KEY`.
 

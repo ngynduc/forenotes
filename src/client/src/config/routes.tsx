@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { lazy, Suspense } from "react";
 import type { RouteObject } from "react-router";
 import { AppShell } from "@/components/layout/AppShell";
@@ -6,7 +7,7 @@ import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 function LazyPage({ Component }: { Component: React.LazyExoticComponent<() => React.ReactElement> }) {
   return (
     <ErrorBoundary>
-      <Suspense fallback={<p className="py-8 text-center text-sm text-[var(--color-text-muted)]">Loading...</p>}>
+      <Suspense fallback={<Spinner />}>
         <Component />
       </Suspense>
     </ErrorBoundary>

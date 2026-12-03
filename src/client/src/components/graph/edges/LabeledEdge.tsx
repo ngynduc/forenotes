@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useInternalNode, type EdgeProps } from "@xyflow/react";
 
 import { edgeAttachment } from "../edgeGeometry";
@@ -27,24 +28,30 @@ export function LabeledEdge({
     label?: string;
     isConnected?: boolean;
     isDimmed?: boolean;
+    derived?: boolean;
   };
   const label = edgeData.label || "";
   const isConnected = Boolean(edgeData.isConnected);
   const isDimmed = Boolean(edgeData.isDimmed);
 
+  const [hovered, setHovered] = useState(false);
+  const showLabel = Boolean(label) && (selected || isConnected || hovered);
+
   return (
-    <>
+    <g onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
       <BaseEdge
         id={id}
         path={edgePath}
+        interactionWidth={20}
         style={{
+          strokeDasharray: edgeData.derived ? "6 4" : undefined,
           stroke: selected || isConnected ? "var(--color-primary)" : "var(--color-border-strong)",
           strokeWidth: selected || isConnected ? 2.5 : 1,
           strokeOpacity: isDimmed ? 0.2 : 1,
           transition: "stroke 150ms ease, stroke-width 150ms ease, stroke-opacity 150ms ease",
         }}
       />
-      {label && (selected || isConnected) && (
+      {showLabel && (
         <EdgeLabelRenderer>
           <div
             style={{
@@ -52,12 +59,12 @@ export function LabeledEdge({
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
               pointerEvents: "all",
             }}
-            className="rounded bg-[var(--color-surface)] border border-[var(--color-border)] px-1 py-0.5 text-[10px] text-[var(--color-text-muted)]"
+            className="rounded bg-[var(--color-surface)] border border-[var(--color-border)] px-1 py-0.5 text-[11px] text-[var(--color-text-muted)]"
           >
             {label}
           </div>
         </EdgeLabelRenderer>
       )}
-    </>
+    </g>
   );
 }

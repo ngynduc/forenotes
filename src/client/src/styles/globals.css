@@ -60,6 +60,18 @@
   --color-status-false-positive: #c084fc;
   --color-status-false-positive-soft: #2d1944;
   --color-status-false-positive-border: #65368a;
+  --color-severity-critical: #fb7185;
+  --color-severity-critical-soft: #3d1722;
+  --color-severity-critical-border: #7f2d40;
+  --color-severity-high: #fb923c;
+  --color-severity-high-soft: #3b2210;
+  --color-severity-high-border: #7c3f14;
+  --color-severity-medium: #fbbf24;
+  --color-severity-medium-soft: #3a2e0c;
+  --color-severity-medium-border: #6b5410;
+  --color-severity-low: #94a3b8;
+  --color-severity-low-soft: #1e293b;
+  --color-severity-low-border: #334155;
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -127,6 +139,18 @@
   --color-status-false-positive: #7e22ce;
   --color-status-false-positive-soft: #f3e8ff;
   --color-status-false-positive-border: #d8b4fe;
+  --color-severity-critical: #be123c;
+  --color-severity-critical-soft: #ffe4e6;
+  --color-severity-critical-border: #fda4af;
+  --color-severity-high: #c2410c;
+  --color-severity-high-soft: #ffedd5;
+  --color-severity-high-border: #fdba74;
+  --color-severity-medium: #a16207;
+  --color-severity-medium-soft: #fef3c7;
+  --color-severity-medium-border: #fcd34d;
+  --color-severity-low: #475569;
+  --color-severity-low-soft: #f1f5f9;
+  --color-severity-low-border: #cbd5e1;
   --shadow-panel: 0 14px 34px rgb(24 52 39 / 0.1);
   --shadow-panel-hover: 0 18px 42px rgb(24 52 39 / 0.15);
 }

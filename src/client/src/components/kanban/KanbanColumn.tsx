@@ -80,6 +80,7 @@ export function KanbanColumn({ label, status, tasks, memberNames, onTaskClick, o
             memberNames={memberNames}
             onClick={() => onTaskClick(task)}
             onOpenNotes={() => onOpenNotes(task)}
+            onMove={(newStatus) => onStatusChange(task.id, newStatus)}
           />
         ))}
         {tasks.length === 0 && (

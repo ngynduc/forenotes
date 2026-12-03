@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { streamChat } from "../services/llmClient.js";
 
+// Fake provider hostnames do not resolve in tests; the endpoint guard must see a public address.
+vi.mock("node:dns/promises", () => ({ lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]) }));
+
 const config = { provider: "openai-compatible", model: "m", apiKey: "k", baseUrl: "https://gw.test/v1", customHeaders: {} };
 
 function sse(lines: string[]) {
@@ -27,9 +30,9 @@ describe("streamChat", () => {
     expect(result).toEqual({ text: "Hello", toolCalls: [{ id: "c1", name: "query_incident_data", arguments: "{\"entity\":\"findings\"}" }] });
   });
 
-  it("surfaces provider HTTP errors with their message", async () => {
+  it("surfaces provider HTTP status without echoing the upstream body", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: { message: "model not found" } }), { status: 404 })));
-    await expect(streamChat(config, [], [], new AbortController().signal, () => {})).rejects.toThrow(/HTTP 404: model not found/);
+    await expect(streamChat(config, [], [], new AbortController().signal, () => {})).rejects.toThrow(/^LLM provider returned HTTP 404\.$/);
   });
 
   it("aborts a provider that never answers once LLM_TIMEOUT_MS elapses", async () => {

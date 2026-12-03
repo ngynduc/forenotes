@@ -1,3 +1,4 @@
+import { isAnchorNode } from "./graphVisibility";
 import type { GraphEdge, GraphNode } from "@shared/graph-types";
 
 export interface LayoutNode {
@@ -103,7 +104,8 @@ function primaryTimelineTime(node: GraphNode) {
 
 export function placeNewNodes(layout: LayoutNode[], existing: LayoutNode[]): LayoutNode[] {
   const byId = new Map(existing.map((node) => [node.id, node]));
-  const occupied = existing.filter((node) => layout.some((next) => next.id === node.id));
+  const nextIds = new Set(layout.map((next) => next.id));
+  const occupied = existing.filter((node) => nextIds.has(node.id));
   return layout.map((node) => {
     const saved = byId.get(node.id);
     if (saved) return { ...node, x: saved.x, y: saved.y };
@@ -121,10 +123,10 @@ export function placeNewNodes(layout: LayoutNode[], existing: LayoutNode[]): Lay
   });
 }
 
-const FOCUS_COLUMNS = { findings: 5, related: 4 };
+const FOCUS_COLUMNS = { anchors: 5, related: 4 };
 
-// Findings form a wrapped grid; everything revealed by a focused finding sits in
-// wrapped rows below it, centred under that finding. Sizes drive positions, so nothing overlaps.
+// Primary timeline events form a wrapped grid; everything revealed by a focused one sits in
+// wrapped rows below it, centred under that event. Sizes drive positions, so nothing overlaps.
 export function layoutFocused(nodes: GraphNode[], edges: GraphEdge[], focusedId: string | null, dimensions: NodeDimensions = new Map()): LayoutNode[] {
   const size = (node: GraphNode) => ({ width: dimensions.get(node.id)?.width ?? NODE_WIDTH, height: dimensions.get(node.id)?.height ?? estimateHeight(node) });
   const gap = GRAPH_SPACING.horizontalGap;
@@ -146,11 +148,11 @@ export function layoutFocused(nodes: GraphNode[], edges: GraphEdge[], focusedId:
     return { placed, bottom: y };
   };
 
-  const findings = nodes.filter((node) => node.type === "finding");
-  const { placed, bottom } = place(findings, FOCUS_COLUMNS.findings, 0);
+  const anchors = nodes.filter(isAnchorNode);
+  const { placed, bottom } = place(anchors, FOCUS_COLUMNS.anchors, 0);
   const focused = placed.find((node) => node.id === focusedId);
   const direct = new Set(edges.flatMap((edge) => edge.source === focusedId ? [edge.target] : edge.target === focusedId ? [edge.source] : []));
-  const related = nodes.filter((node) => node.type !== "finding")
+  const related = nodes.filter((node) => !isAnchorNode(node))
     .sort((a, b) => Number(direct.has(b.id)) - Number(direct.has(a.id)) || (primaryTimelineTime(a) ?? 0) - (primaryTimelineTime(b) ?? 0) || a.id.localeCompare(b.id));
   const center = focused ? focused.x + focused.width / 2 : 0;
   place(related, FOCUS_COLUMNS.related, bottom, center);

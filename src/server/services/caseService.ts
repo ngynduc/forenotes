@@ -1,3 +1,4 @@
+import { caseSearchFields, filterDiscoveryRows, hasLikeWildcards, likeContains } from "./discovery.js";
 import { randomUUID } from "node:crypto";
 import type { Database } from "../db/types.js";
 import type { AuthenticatedUser } from "./authService.js";
@@ -54,6 +55,31 @@ export async function listCases(database: Database, userId: string) {
   );
 
   return result.rows;
+}
+
+/** Discovery listing with filtering and paging done in SQL. */
+export async function listCasesPage(database: Database, userId: string, input: { query?: string; limit: number; offset: number }) {
+  if (hasLikeWildcards(input.query)) {
+    // The in-memory demo database ignores LIKE escapes; filter literally in JS for these rare queries.
+    const matches = filterDiscoveryRows(await listCases(database, userId), input.query, caseSearchFields);
+    return { rows: matches.slice(input.offset, input.offset + input.limit), total: matches.length };
+  }
+  const pattern = likeContains(input.query);
+  const filter = `where cm.user_id = $1 and ($2::text is null or c.case_name ilike $2 or coalesce(c.client_name, '') ilike $2 or coalesce(c.summary, '') ilike $2)`;
+  const [rows, total] = await Promise.all([
+    database.query(
+      `select c.id, c.case_name, c.client_name, c.start_date, c.end_date, c.status, c.summary, c.created_at, c.updated_at, cm.case_role as user_case_role
+       from cases c inner join case_members cm on cm.case_id = c.id
+       ${filter}
+       order by c.updated_at desc limit $3 offset $4`,
+      [userId, pattern, input.limit, input.offset]
+    ),
+    database.query<{ total: number }>(
+      `select count(*)::int as total from cases c inner join case_members cm on cm.case_id = c.id ${filter}`,
+      [userId, pattern]
+    )
+  ]);
+  return { rows: rows.rows, total: total.rows[0]?.total ?? 0 };
 }
 
 export async function createCase(database: Database, user: AuthenticatedUser, input: CreateCaseInput) {

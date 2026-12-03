@@ -1,3 +1,6 @@
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { safeMarkdownUrl } from "@/components/notes/MarkdownEditor";
 import { useEffect, useRef, useState } from "react";
 import { FileText, Send, Square, Wrench } from "lucide-react";
 import type { IncidentReport } from "@shared/reportTypes";
@@ -69,9 +72,9 @@ export function ReportChatWorkspace({ incidentId, llmConfigured, onOpenReport }:
   async function saveAsReport(markdown: string) {
     setError(null);
     try {
-      const generatedContext = await api.getReportContext(incidentId);
+      // The server builds the incident context at save time.
       createReport.mutate(
-        { title: titleFrom(markdown), reportType: "incident", markdown, generationMode: "llm", generatedContext },
+        { title: titleFrom(markdown), reportType: "incident", markdown, generationMode: "llm" },
         { onSuccess: (result) => onOpenReport(result.report), onError: (caught) => setError(caught.message) }
       );
     } catch (caught) {
@@ -81,7 +84,7 @@ export function ReportChatWorkspace({ incidentId, llmConfigured, onOpenReport }:
 
   return (
     <section className="reports-workspace flex h-[calc(100vh-260px)] min-h-[420px] flex-col rounded border border-[var(--color-border)] bg-[var(--color-surface)]" data-report-chat-workspace>
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div role="log" aria-live="polite" aria-label="Conversation" className="flex-1 space-y-4 overflow-y-auto p-4">
         {entries.length === 0 ? (
           <div className="space-y-3 text-sm text-[var(--color-text-muted)]">
             <p>Ask the AI to write a report. It reads this incident's findings, timeline, tasks and indicators on demand, within your permissions.</p>
@@ -108,7 +111,14 @@ export function ReportChatWorkspace({ incidentId, llmConfigured, onOpenReport }:
                 <div className={entry.role === "user"
                   ? "rounded bg-[var(--color-primary)] px-3 py-2 text-sm text-[var(--color-primary-foreground)]"
                   : "rounded border border-[var(--color-border)] px-3 py-2 text-sm"}>
-                  <pre className="whitespace-pre-wrap font-sans">{entry.content}{streaming && last && entry.role === "assistant" ? "▍" : ""}</pre>
+                  {entry.role === "assistant" ? (
+                    <div className="markdown-preview">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={safeMarkdownUrl}>{entry.content}</ReactMarkdown>
+                      {streaming && last ? "▍" : null}
+                    </div>
+                  ) : (
+                    <p className="whitespace-pre-wrap">{entry.content}</p>
+                  )}
                 </div>
               ) : null}
               {entry.role === "assistant" && entry.content && !(streaming && last) ? (
@@ -124,6 +134,7 @@ export function ReportChatWorkspace({ incidentId, llmConfigured, onOpenReport }:
       {error ? <p className="mx-4 mb-2 rounded border border-[var(--color-danger)]/40 bg-[var(--color-danger-soft)] px-3 py-2 text-sm text-[var(--color-danger)]">{error}</p> : null}
       <form className="flex gap-2 border-t border-[var(--color-border)] p-3" onSubmit={(event) => { event.preventDefault(); void send(input); }}>
         <textarea
+          aria-label="Message to the report assistant"
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(input); } }}

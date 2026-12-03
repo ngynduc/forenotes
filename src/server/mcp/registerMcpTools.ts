@@ -5,8 +5,8 @@ import type { Database } from "../db/types.js";
 import { AppError, isAppError } from "../errors.js";
 import { requireCasePermission, requirePermission } from "../permissions/permissionService.js";
 import { executeAgentAction } from "../services/agentActionService.js";
-import { listCases } from "../services/caseService.js";
-import { listIncidentsForCase } from "../services/incidentService.js";
+import { listCasesPage } from "../services/caseService.js";
+import { listIncidentsPageForCase } from "../services/incidentService.js";
 import { listCaseMembers } from "../services/membershipService.js";
 import { caseSearchFields, filterDiscoveryRows, incidentSearchFields } from "../services/discovery.js";
 import type { McpPrincipal } from "../services/mcpTokenService.js";
@@ -82,16 +82,16 @@ export function createForenotesMcpServer(context: RegistrationContext) {
     await requirePermission(database, context.principal.user, "investigation:read");
     const limit = Math.min(100, Math.max(1, Number(input.limit ?? 50)));
     const offset = Math.max(0, Number(input.offset ?? 0));
-    const matches = filterDiscoveryRows(await listCases(database, context.principal.user.id), input.query as string | undefined, caseSearchFields);
-    return { items: matches.slice(offset, offset + limit).map(camelize), limit, offset, total: matches.length, hasMore: offset + limit < matches.length };
+    const { rows, total } = await listCasesPage(database, context.principal.user.id, { query: input.query as string | undefined, limit, offset });
+    return { items: rows.map(camelize), limit, offset, total, hasMore: offset + limit < total };
   });
   register("list_incidents", "Discover accessible incidents in a case by name or summary. Returns items with id, caseId, name, summary, severity, and status. Use a selected item's id as incidentId for get_tasks, get_entities, get_timeline, or writes. Do not choose arbitrarily between duplicate names.", z.object({ caseId: caseIdSchema, query: querySchema, ...pageSchema }), false, async (database, input) => {
     const caseId = input.caseId as string;
     await requireCasePermission(database, context.principal.user, caseId, "investigation:read");
     const limit = Number(input.limit ?? 50);
     const offset = Number(input.offset ?? 0);
-    const matches = filterDiscoveryRows(await listIncidentsForCase(database, context.principal.user.id, caseId), input.query as string | undefined, incidentSearchFields);
-    return { items: matches.slice(offset, offset + limit).map(camelize), limit, offset, total: matches.length, hasMore: offset + limit < matches.length };
+    const { rows, total } = await listIncidentsPageForCase(database, context.principal.user.id, caseId, { query: input.query as string | undefined, limit, offset });
+    return { items: rows.map(camelize), limit, offset, total, hasMore: offset + limit < total };
   });
   register("list_case_members", "Discover members of an accessible case by display name or email. Returns items with userId, displayName, email, and caseRole. Use userId as assigneeUserId; assignment still requires membership in the target incident.", z.object({ caseId: caseIdSchema, query: querySchema, ...pageSchema }), false, async (database, input) => {
     const caseId = input.caseId as string;
@@ -313,9 +313,9 @@ async function searchCase(database: Database, principal: McpPrincipal, input: Re
   const offset = Math.max(0, Number(input.offset ?? 0));
   const pattern = `%${String(input.query).trim()}%`;
   const result = await database.query(
-    `select 'evidence' as record_type,id,title,description,run_id,incident_id,created_at from evidence_records where case_id=$1 and (title ilike $2 or description ilike $2)
-     union all select 'observation',id,title,description,run_id,incident_id,created_at from observations where case_id=$1 and (title ilike $2 or description ilike $2)
-     union all select 'hypothesis',id,title,description,run_id,incident_id,created_at from hypotheses where case_id=$1 and (title ilike $2 or description ilike $2)
+    `select 'evidence' as record_type,id,title,substring(description, 1, 200) as description,run_id,incident_id,created_at from evidence_records where case_id=$1 and (title ilike $2 or description ilike $2)
+     union all select 'observation',id,title,substring(description, 1, 200),run_id,incident_id,created_at from observations where case_id=$1 and (title ilike $2 or description ilike $2)
+     union all select 'hypothesis',id,title,substring(description, 1, 200),run_id,incident_id,created_at from hypotheses where case_id=$1 and (title ilike $2 or description ilike $2)
      order by created_at desc limit $3 offset $4`,
     [caseId, pattern, limit, offset]
   );

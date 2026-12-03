@@ -23,7 +23,8 @@ export function createRequestScopedDatabase(database: Database): Database {
   return {
     query<T extends import("pg").QueryResultRow = import("pg").QueryResultRow>(text: string, params?: unknown[]) {
       return (requestTransaction.getStore()?.client ?? database).query<T>(text, params);
-    }
+    },
+    acquireClient: database.connect ? () => database.connect!() : undefined
   };
 }
 
@@ -89,6 +90,32 @@ export async function withTransaction<T>(database: Database, work: (client: Data
       }
     }
     throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Runs a burst of read queries on one pooled connection instead of one connection per query.
+ * Inside a request transaction the transaction's client is already a single connection.
+ */
+export async function withReadConnection<T>(database: Database, work: (client: DatabaseClient) => Promise<T>) {
+  const acquire = requestTransaction.getStore() ? undefined : (database.acquireClient ?? database.connect)?.bind(database);
+  if (!acquire) {
+    return work(database);
+  }
+  const client = await acquire();
+  // pg deprecates overlapping queries on one client; queue them so Promise.all callers stay valid.
+  let tail: Promise<unknown> = Promise.resolve();
+  const queued: DatabaseClient = {
+    query: ((text: string, params?: unknown[]) => {
+      const run = tail.then(() => client.query(text, params));
+      tail = run.catch(() => undefined);
+      return run;
+    }) as DatabaseClient["query"]
+  };
+  try {
+    return await work(queued);
   } finally {
     client.release();
   }
