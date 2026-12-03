@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -2203,6 +2204,28 @@ describe("Forenotes API", () => {
 
     expect(await promotedCount(falsePositiveId)).toBe(0);
     expect(await promotedCount(confirmedId)).toBe(1);
+  });
+
+  it("backfills timeline events for findings confirmed before promotion existed, once", async () => {
+    const caseId = (await request(app).post("/api/cases").set("x-user-id", commanderId)
+      .send({ caseName: "Backfill Case", status: "open" })).body.case.id as string;
+    const incidentId = (await request(app).post(`/api/cases/${caseId}/incidents`).set("x-user-id", commanderId)
+      .send({ name: "Backfill Incident", status: "open" })).body.incident.id as string;
+    const create = async (title: string, status: string) =>
+      (await request(app).post(`/api/incidents/${incidentId}/findings`).set("x-user-id", commanderId)
+        .send({ title, status })).body.finding.id as string;
+    await create("Confirmed before upgrade", "confirmed");
+    await create("Already promoted", "confirmed");
+    await create("Still draft", "draft");
+    // Recreate the pre-upgrade state for the first finding only.
+    await pool.query("delete from timeline_events where title = $1", ["Confirmed before upgrade"]);
+
+    const migration = await readFile("src/server/db/migrations/016_backfill_confirmed_findings.sql", "utf8");
+    await pool.query(migration);
+    await pool.query(migration);
+
+    const events = (await pool.query("select title from timeline_events where incident_id = $1", [incidentId])) as { rows: Array<{ title: string }> };
+    expect(events.rows.map((row) => row.title).sort()).toEqual(["Already promoted", "Confirmed before upgrade"]);
   });
 
   it("builds a MITRE matrix from finding and query mappings", async () => {
