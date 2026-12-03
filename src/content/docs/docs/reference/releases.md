@@ -11,14 +11,14 @@ Use the [upgrade guide](/docs/operations/upgrade/) to deploy a chosen published 
 
 - **The graph shows timeline events only.** Confirming a finding now creates one
   linked primary timeline event with the finding's ATT&CK and custom tags.
-  Findings that were already confirmed before the upgrade are **not** backfilled
-  and no longer appear on the graph. To promote one, set it to `draft`, then
-  confirm it again. Agent findings still need a valid support chain to confirm.
-- The event time of a promoted event is the time of confirmation; edit it to the
-  time the activity happened.
+- Migration `016` creates those events for findings that are `confirmed` at
+  upgrade time. Findings already moved to `resolved` are not backfilled; set one
+  to `confirmed` to add it.
+- An event's time is the confirmation time (for backfilled findings, their last
+  update). Edit it to the time the activity happened.
 - Rerunning `install.sh` does not upgrade an existing install. Follow
   [Upgrade](/docs/operations/upgrade/) and replace the Compose file.
-- Migrations `014` and `015` are not reversible; back up the database and
+- Migrations `014` to `016` are not reversible; back up the database and
   `/app/data` first.
 
 ### Upgrading from 0.2.6
@@ -29,7 +29,7 @@ Use the [upgrade guide](/docs/operations/upgrade/) to deploy a chosen published 
 | 2. Replace `docker-compose.prod.yml` with the `v0.2.7` file | Yes |
 | 3. Set `FORENOTES_IMAGE=ngynduc/forenotes:0.2.7` | Yes |
 | 4. `pull app`, then `up -d --remove-orphans app` | Yes |
-| 5. Set each previously confirmed finding to draft and confirm it again | If you want it on the graph |
+| 5. Check the new timeline events and correct their event times | Recommended |
 | 6. Set `TRUST_PROXY=1` | If behind one reverse proxy |
 
 Commands are in [Upgrade](/docs/operations/upgrade/). Your cookie setting,

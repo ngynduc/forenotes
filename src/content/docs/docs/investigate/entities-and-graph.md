@@ -37,7 +37,7 @@ Manual links should explain why two records are connected. Avoid creating links 
 
 From 0.2.7 the graph shows **timeline events**, not findings. Confirming a finding creates one linked timeline event; unconfirmed findings do not appear. The graph opens with primary events, so large incidents stay readable. Click an event to reveal what is directly connected to it: systems, accounts, indicators, tasks, and tags. Click it again, or the empty canvas, to return. Clicking another event switches the focus.
 
-Findings confirmed before 0.2.7 have no linked event; set them to draft and confirm again.
+Upgrading to 0.2.7 creates events for findings that are already confirmed; check their event times.
 
 The **Inspect** panel on the right shows the selected node's details and its linked entities, with each link's type and whether it is derived or manual.
 
