@@ -385,6 +385,7 @@ export interface InvestigationRecord {
   runId?: string;
   title?: string;
   description?: string | null;
+  severity?: string | null;
   objective?: string;
   summary?: string | null;
   status?: string;
@@ -1666,7 +1667,7 @@ class ApiClient {
   listInvestigationRecords = (
     caseId: string,
     collection: "runs" | "evidence" | "observations" | "hypotheses" | "findings" | "actions",
-    filters?: { incidentId?: string; runId?: string }
+    filters?: { incidentId?: string; runId?: string; limit?: string }
   ) => this.request<{ items: InvestigationRecord[]; limit: number; offset: number }>(
     this.withQueryParams(`/cases/${caseId}/investigation/${collection}`, filters)
   );
