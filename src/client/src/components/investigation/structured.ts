@@ -46,7 +46,9 @@ function closingIndex(text: string, start: number) {
 }
 
 /** Splits prose that embeds JSON blocks (each starting on its own line) into text and parsed parts. */
-export function splitSegments(source: string): Segment[] {
+export function splitSegments(input: string): Segment[] {
+  // A fence around valid JSON is dropped so the block is laid out like unfenced JSON.
+  const source = input.replace(/^[ \t]*```(?:json)?[ \t]*\n([\s\S]*?)\n[ \t]*```[ \t]*$/gm, (block, body: string) => (parseJsonText(body) ? body : block));
   const segments: Segment[] = [];
   let done = 0;
   for (const match of source.matchAll(/^[ \t]*(?=[[{])/gm)) {

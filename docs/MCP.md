@@ -83,6 +83,16 @@ Agent mutations require a read-write token and an active case-level run:
 
 Every write tool requires `idempotencyKey`. Repeating the same key and payload returns the original result; using the key with different input returns a conflict. MCP does not expose delete, unlink, membership, credential, arbitrary-command, response-action, or finding-confirmation tools.
 
+## Writing for the reviewer
+
+The server sends these rules as MCP `instructions`, and the text fields repeat them in their schema descriptions:
+
+- Text fields render as Markdown. Lead with the conclusion.
+- Label sections on their own line (`Uncertainty:`, `Method:`).
+- Put structured data in JSON starting on its own line; a list of flat objects with five keys or fewer renders as a table.
+- Defang indicators in prose. Links and images are not rendered.
+- `severity`: `critical`, `high`, `medium`, `low`. `confidence`: `high`, `medium`, `low`. These are guidance, not enforced.
+
 ## Available tools
 
 Read tools:

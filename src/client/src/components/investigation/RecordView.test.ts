@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { NamesContext, RecordView } from "./RecordView";
-import { previewText } from "./structured";
+import { previewText, splitSegments } from "./structured";
 
 describe("investigation record view", () => {
   it("formats JSON notes and keeps every finding field", () => {
@@ -50,5 +50,12 @@ describe("technical details", () => {
     );
     for (const text of ["Created by<", "Alice", "Case<", "Case A", "Incident id", "i-unknown"]) expect(html).toContain(text);
     expect(html).not.toContain("u-1");
+  });
+});
+
+describe("fenced JSON inside prose", () => {
+  it("drops the fence around JSON and keeps other code blocks", () => {
+    expect(splitSegments('Entities:\n```json\n[{"a":1}]\n```\nDone')).toEqual([{ text: "Entities:" }, { json: [{ a: 1 }] }, { text: "Done" }]);
+    expect(splitSegments("```\nwhoami\n```")).toEqual([{ text: "```\nwhoami\n```" }]);
   });
 });
