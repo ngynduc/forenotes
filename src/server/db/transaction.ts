@@ -1,3 +1,4 @@
+import type { ServerResponse } from "node:http";
 import type { Database, DatabaseClient } from "./types.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 
@@ -23,7 +24,8 @@ export function createRequestScopedDatabase(database: Database): Database {
   return {
     query<T extends import("pg").QueryResultRow = import("pg").QueryResultRow>(text: string, params?: unknown[]) {
       return (requestTransaction.getStore()?.client ?? database).query<T>(text, params);
-    }
+    },
+    acquireClient: database.connect ? () => database.connect!() : undefined
   };
 }
 
@@ -63,6 +65,34 @@ export async function runRequestTransaction(
   });
 }
 
+/**
+ * Settles the request transaction before the response leaves, so a client never sees a success
+ * that is not yet visible (or never committed). Writes must answer through end(), not stream.
+ */
+export function commitBeforeResponding(response: ServerResponse, commit: () => Promise<void>, rollback: () => Promise<void>) {
+  let settled: Promise<void> | undefined;
+  const settle = (shouldCommit: boolean) => (settled ??= shouldCommit ? commit() : rollback());
+  const end = response.end.bind(response) as (...args: unknown[]) => ServerResponse;
+  response.end = ((...args: unknown[]) => {
+    settle(response.statusCode < 400).then(
+      () => end(...args),
+      (error: unknown) => {
+        process.stderr.write(`${JSON.stringify({ timestamp: new Date().toISOString(), event: "transaction_failed", message: error instanceof Error ? error.message : String(error) })}\n`);
+        const body = JSON.stringify({ error: "The change could not be saved.", details: null });
+        response.statusCode = 500;
+        response.removeHeader("Set-Cookie");
+        response.removeHeader("ETag");
+        response.setHeader("Content-Type", "application/json; charset=utf-8");
+        response.setHeader("Content-Length", Buffer.byteLength(body));
+        end(body);
+      }
+    );
+    return response;
+  }) as ServerResponse["end"];
+  // The client left before an answer was produced.
+  response.once("close", () => void settle(false).catch(() => undefined));
+}
+
 export async function withTransaction<T>(database: Database, work: (client: DatabaseClient) => Promise<T>) {
   if (!database.connect) {
     return work(database);
@@ -89,6 +119,32 @@ export async function withTransaction<T>(database: Database, work: (client: Data
       }
     }
     throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Runs a burst of read queries on one pooled connection instead of one connection per query.
+ * Inside a request transaction the transaction's client is already a single connection.
+ */
+export async function withReadConnection<T>(database: Database, work: (client: DatabaseClient) => Promise<T>) {
+  const acquire = requestTransaction.getStore() ? undefined : (database.acquireClient ?? database.connect)?.bind(database);
+  if (!acquire) {
+    return work(database);
+  }
+  const client = await acquire();
+  // pg deprecates overlapping queries on one client; queue them so Promise.all callers stay valid.
+  let tail: Promise<unknown> = Promise.resolve();
+  const queued: DatabaseClient = {
+    query: ((text: string, params?: unknown[]) => {
+      const run = tail.then(() => client.query(text, params));
+      tail = run.catch(() => undefined);
+      return run;
+    }) as DatabaseClient["query"]
+  };
+  try {
+    return await work(queued);
   } finally {
     client.release();
   }

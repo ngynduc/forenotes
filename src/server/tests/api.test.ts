@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -2050,9 +2051,13 @@ describe("Forenotes API", () => {
       .set("x-user-id", analystId)
       .send({
         title: "Suspicious PowerShell Execution",
-        status: "draft"
+        status: "confirmed"
       });
     const findingId = findingResponse.body.finding.id as string;
+    // Confirming a finding promotes it to a timeline event; the graph shows that event instead of the finding.
+    const promotedEventId = (
+      (await pool.query("select id from timeline_events where source_finding_id = $1", [findingId])) as { rows: Array<{ id: string }> }
+    ).rows[0].id;
 
     const timelineResponse = await request(app)
       .post(`/api/incidents/${incidentId}/timeline-events`)
@@ -2115,8 +2120,11 @@ describe("Forenotes API", () => {
     );
     expect(graphResponse.body.nodes).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: "finding", entityId: findingId }),
+        expect.objectContaining({ type: "timeline_event", entityId: promotedEventId }),
       ])
+    );
+    expect(graphResponse.body.nodes).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ type: "finding" })])
     );
     expect(graphResponse.body.nodes).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ type: "mitre_technique" })])
@@ -2130,8 +2138,8 @@ describe("Forenotes API", () => {
     expect(investigationGraphResponse.body.nodes).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          type: "finding",
-          entityId: findingId,
+          type: "timeline_event",
+          entityId: promotedEventId,
           metadata: expect.objectContaining({ createdAt: expect.any(String) })
         }),
         expect.objectContaining({
@@ -2151,7 +2159,7 @@ describe("Forenotes API", () => {
     );
     expect(investigationGraphResponse.body.edges).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ source: `finding:${findingId}`, target: `user:${analystId}`, type: "assigned_to", derived: true }),
+        expect.objectContaining({ source: `timeline_event:${promotedEventId}`, target: `user:${analystId}`, type: "assigned_to", derived: true }),
         expect.objectContaining({ source: `timeline_event:${timelineEventId}`, target: `user:${analystId}`, type: "assigned_to", derived: true })
       ])
     );
@@ -2167,6 +2175,57 @@ describe("Forenotes API", () => {
       .set("x-user-id", analystId);
 
     expect(deleteResponse.status).toBe(204);
+  });
+
+  it("promotes a finding to one timeline event when confirmed, never for false positives", async () => {
+    const caseId = (await request(app).post("/api/cases").set("x-user-id", commanderId)
+      .send({ caseName: "Promotion Case", clientName: "Acme", status: "open" })).body.case.id as string;
+    await addCaseMember(pool, caseId, analystId, commanderId);
+    const incidentId = (await request(app).post(`/api/cases/${caseId}/incidents`).set("x-user-id", commanderId)
+      .send({ name: "Promotion Incident", status: "open", severity: "low" })).body.incident.id as string;
+    await addIncidentMember(pool, incidentId, analystId, commanderId);
+
+    const createFinding = async (title: string) =>
+      (await request(app).post(`/api/incidents/${incidentId}/findings`).set("x-user-id", analystId)
+        .send({ title, status: "draft" })).body.finding.id as string;
+    const setStatus = (findingId: string, status: string) =>
+      request(app).patch(`/api/incidents/${incidentId}/findings/${findingId}`).set("x-user-id", analystId).send({ status });
+    const promotedCount = async (findingId: string) =>
+      Number(((await pool.query("select count(*) as n from timeline_events where source_finding_id = $1", [findingId])) as { rows: Array<{ n: string }> }).rows[0].n);
+
+    const confirmedId = await createFinding("Real intrusion");
+    const falsePositiveId = await createFinding("Benign admin task");
+    expect(await promotedCount(confirmedId)).toBe(0);
+
+    expect((await setStatus(falsePositiveId, "false_positive")).status).toBe(200);
+    expect((await setStatus(confirmedId, "confirmed")).status).toBe(200);
+    expect((await setStatus(confirmedId, "resolved")).status).toBe(200);
+    expect((await setStatus(confirmedId, "confirmed")).status).toBe(200);
+
+    expect(await promotedCount(falsePositiveId)).toBe(0);
+    expect(await promotedCount(confirmedId)).toBe(1);
+  });
+
+  it("backfills timeline events for findings confirmed before promotion existed, once", async () => {
+    const caseId = (await request(app).post("/api/cases").set("x-user-id", commanderId)
+      .send({ caseName: "Backfill Case", status: "open" })).body.case.id as string;
+    const incidentId = (await request(app).post(`/api/cases/${caseId}/incidents`).set("x-user-id", commanderId)
+      .send({ name: "Backfill Incident", status: "open" })).body.incident.id as string;
+    const create = async (title: string, status: string) =>
+      (await request(app).post(`/api/incidents/${incidentId}/findings`).set("x-user-id", commanderId)
+        .send({ title, status })).body.finding.id as string;
+    await create("Confirmed before upgrade", "confirmed");
+    await create("Already promoted", "confirmed");
+    await create("Still draft", "draft");
+    // Recreate the pre-upgrade state for the first finding only.
+    await pool.query("delete from timeline_events where title = $1", ["Confirmed before upgrade"]);
+
+    const migration = await readFile("src/server/db/migrations/016_backfill_confirmed_findings.sql", "utf8");
+    await pool.query(migration);
+    await pool.query(migration);
+
+    const events = (await pool.query("select title from timeline_events where incident_id = $1", [incidentId])) as { rows: Array<{ title: string }> };
+    expect(events.rows.map((row) => row.title).sort()).toEqual(["Already promoted", "Confirmed before upgrade"]);
   });
 
   it("builds a MITRE matrix from finding and query mappings", async () => {
@@ -2391,7 +2450,7 @@ describe("Forenotes API", () => {
       .set("x-user-id", commanderId)
       .set("content-type", "image/png")
       .set("x-filename", "paste.png")
-      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
     expect(uploadResponse.status).toBe(201);
     expect(uploadResponse.body.filename).toBe("paste.png");
@@ -2432,7 +2491,7 @@ describe("Forenotes API", () => {
       .set("x-user-id", commanderId)
       .set("content-type", "image/png")
       .set("x-filename", "report-paste.png")
-      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
     expect(uploadResponse.status).toBe(201);
     expect(uploadResponse.body.filename).toBe("report-paste.png");

@@ -14,7 +14,7 @@ export function SlaWatch({ sla }: SlaWatchProps) {
   if (sla.unreadNotifications > 0) items.push({ label: "Unread", count: sla.unreadNotifications, variant: "default" });
 
   return (
-    <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm">
+    <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm">
       <div className="mb-4 flex items-center justify-between">
         <h3 className="text-sm font-semibold text-[var(--color-text)]">SLA Watch</h3>
         <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-warning-soft)] px-2.5 py-1 text-xs font-medium text-[var(--color-warning)]">
@@ -22,11 +22,11 @@ export function SlaWatch({ sla }: SlaWatchProps) {
         </span>
       </div>
       {items.length === 0 ? (
-        <p className="rounded-[8px] bg-[var(--color-surface-muted)] px-3 py-4 text-sm text-[var(--color-text-muted)]">All clear.</p>
+        <p className="rounded-[var(--radius-sm)] bg-[var(--color-surface-muted)] px-3 py-4 text-sm text-[var(--color-text-muted)]">All clear.</p>
       ) : (
         <ul className="space-y-2">
           {items.map((item) => (
-            <li key={item.label} className="flex items-center gap-3 rounded-[8px] bg-[var(--color-surface)] px-3 py-2 text-sm border border-[var(--color-border)]">
+            <li key={item.label} className="flex items-center gap-3 rounded-[var(--radius-sm)] bg-[var(--color-surface)] px-3 py-2 text-sm border border-[var(--color-border)]">
               {item.variant === "danger" ? (
                 <AlertTriangle className="h-4 w-4 text-[var(--color-danger)]" />
               ) : (

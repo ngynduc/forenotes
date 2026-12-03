@@ -7,7 +7,7 @@ import type { Database } from "./db/types.js";
 import { pool } from "./db/pool.js";
 import { isAppError } from "./errors.js";
 import { createRoutes } from "./routes/index.js";
-import { createRequestScopedDatabase, runRequestTransaction } from "./db/transaction.js";
+import { commitBeforeResponding, createRequestScopedDatabase, runRequestTransaction } from "./db/transaction.js";
 import { env } from "./env.js";
 import { createMcpHttpHandler, type McpHttpConfig } from "./mcp/mcpHttpHandler.js";
 import { createAccessLogger, type AccessLogWriter } from "./middleware/accessLog.js";
@@ -17,6 +17,7 @@ import { getAuthenticatedUser } from "./services/authService.js";
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const clientDistDir = path.resolve(currentDir, "../client");
 
+const UPLOAD_ROUTE = /^\/api\/incidents\/([^/]+)\/(?:report-images|tasks\/[^/]+\/notes\/images)\/?$/;
 const LONG_READ_ONLY_ROUTE = /\/(reports\/(chat|generate)|llm-settings\/test)$/;
 
 export function createApp(
@@ -25,6 +26,10 @@ export function createApp(
 ) {
   const app = express();
   app.disable("x-powered-by");
+  if (env.TRUST_PROXY) {
+    const hops = Number(env.TRUST_PROXY);
+    app.set("trust proxy", env.TRUST_PROXY === "true" ? true : Number.isInteger(hops) ? hops : env.TRUST_PROXY);
+  }
   app.use(createAccessLogger(options.accessLogWriter));
   app.use(securityHeaders);
   const mcpConfig = options.mcp ?? {
@@ -51,6 +56,26 @@ export function createApp(
     },
     express.json({ limit: "50mb" })
   );
+  // Image uploads: authenticate and read the body before the request transaction opens, so slow
+  // anonymous uploads cannot pin pool connections. Later raw() parsers skip an already-read body.
+  app.use(
+    UPLOAD_ROUTE,
+    async (request, _response, next) => {
+      if (request.method !== "POST") {
+        next();
+        return;
+      }
+      try {
+        const user = await getAuthenticatedUser(request, database);
+        const incidentId = UPLOAD_ROUTE.exec(request.originalUrl.split("?")[0])?.[1] ?? "";
+        await requireIncidentMembership(database, user.id, incidentId);
+        next();
+      } catch (error) {
+        next(error);
+      }
+    },
+    express.raw({ type: "image/*", limit: "10mb" })
+  );
   app.use(express.json());
   app.get("/api/health", async (_request, response) => {
     try {
@@ -69,18 +94,7 @@ export function createApp(
       return;
     }
     try {
-      await runRequestTransaction(database, next, (commit, rollback) => {
-        let settled = false;
-        const complete = (shouldCommit: boolean) => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          void (shouldCommit ? commit() : rollback());
-        };
-        response.once("finish", () => complete(response.statusCode < 400));
-        response.once("close", () => complete(false));
-      });
+      await runRequestTransaction(database, next, (commit, rollback) => commitBeforeResponding(response, commit, rollback));
     } catch (error) {
       next(error);
     }
@@ -130,5 +144,9 @@ function securityHeaders(_request: Request, response: Response, next: NextFuncti
   response.setHeader("Referrer-Policy", "no-referrer");
   response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  response.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+  );
   next();
 }

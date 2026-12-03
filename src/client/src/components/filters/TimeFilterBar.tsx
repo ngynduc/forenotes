@@ -152,7 +152,7 @@ export function TimeFilterBar({
 
       <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]">
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Time field</span>
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Time field</span>
           <Select
             className="h-8 px-2 text-xs shadow-none"
             value={draft.field}
@@ -166,7 +166,7 @@ export function TimeFilterBar({
           </Select>
         </label>
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Timezone</span>
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Timezone</span>
           <div className="flex h-8 items-center rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)]">
             {draft.timezone || "UTC"}
           </div>
@@ -196,7 +196,7 @@ export function TimeFilterBar({
       {draft.activeSection === "relative" && (
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1.35fr)_minmax(0,0.8fr)_minmax(0,0.8fr)]">
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">From</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">From</span>
             <div className="flex gap-1.5">
               <Input
                 className="h-8 px-2 text-xs shadow-none"
@@ -222,13 +222,13 @@ export function TimeFilterBar({
             </div>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Direction</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Direction</span>
             <div className="flex h-8 items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)]">
               ago
             </div>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">To</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">To</span>
             <div className="flex h-8 items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs text-[var(--color-text)]">
               now
             </div>
@@ -240,7 +240,7 @@ export function TimeFilterBar({
         <div className="flex flex-col gap-2">
           <div className="grid gap-2">
             <label className="flex flex-col gap-1">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Operator</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Operator</span>
               <Select
                 className="h-8 px-2 text-xs shadow-none"
                 value={draft.operator}
@@ -258,7 +258,7 @@ export function TimeFilterBar({
             {draft.operator !== "before" && (
               <div className={cn("grid gap-2", draft.activeSection === "datetime" ? "sm:grid-cols-2" : undefined)}>
                 <label className="flex flex-col gap-1">
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Start date</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Start date</span>
                   <Input
                     className="h-8 px-2 text-xs shadow-none"
                     type="date"
@@ -268,7 +268,7 @@ export function TimeFilterBar({
                 </label>
                 {draft.activeSection === "datetime" && (
                   <label className="flex flex-col gap-1">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Start time</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Start time</span>
                     <Input
                       className="h-8 px-2 text-xs shadow-none"
                       type="text"
@@ -285,7 +285,7 @@ export function TimeFilterBar({
             {draft.operator !== "after" && (
               <div className={cn("grid gap-2", draft.activeSection === "datetime" ? "sm:grid-cols-2" : undefined)}>
                 <label className="flex flex-col gap-1">
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">End date</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">End date</span>
                   <Input
                     className="h-8 px-2 text-xs shadow-none"
                     type="date"
@@ -295,7 +295,7 @@ export function TimeFilterBar({
                 </label>
                 {draft.activeSection === "datetime" && (
                   <label className="flex flex-col gap-1">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">End time</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">End time</span>
                     <Input
                       className="h-8 px-2 text-xs shadow-none"
                       type="text"
@@ -315,7 +315,7 @@ export function TimeFilterBar({
       {draft.activeSection === "advanced" && (
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Earliest</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Earliest</span>
             <Input
               className="h-8 px-2 text-xs shadow-none"
               type="text"
@@ -325,7 +325,7 @@ export function TimeFilterBar({
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Latest</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Latest</span>
             <Input
               className="h-8 px-2 text-xs shadow-none"
               type="text"
@@ -371,14 +371,14 @@ export function TimeFilterBar({
     return (
       <div ref={rootRef} className="relative mb-3">
         <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 shadow-sm">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--color-text-muted)]">Time filter</span>
+          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-text-muted)]">Time filter</span>
           <button
             type="button"
             className="inline-flex h-8 items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs font-medium text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-muted)]"
             onClick={() => (expanded ? cancelDraft() : openEditor())}
           >
             <span className="truncate">{appliedSummary}</span>
-            <span aria-hidden="true" className="ml-1 text-[10px] text-[var(--color-text-muted)]">▼</span>
+            <span aria-hidden="true" className="ml-1 text-[11px] text-[var(--color-text-muted)]">▼</span>
           </button>
           <Select
             className="h-8 w-auto min-w-[8.5rem] px-2 text-xs shadow-none"
@@ -417,7 +417,7 @@ export function TimeFilterBar({
       <div className={cn("px-3 py-2", expanded && "border-b border-[var(--color-border)] bg-[var(--color-surface-muted)]/70")}>
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 flex-1">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--color-text-muted)]">Time filter</div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-text-muted)]">Time filter</div>
             <div className="truncate text-xs font-medium text-[var(--color-text)]">{appliedSummary}</div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">

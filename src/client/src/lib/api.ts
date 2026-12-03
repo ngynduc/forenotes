@@ -385,6 +385,7 @@ export interface InvestigationRecord {
   runId?: string;
   title?: string;
   description?: string | null;
+  severity?: string | null;
   objective?: string;
   summary?: string | null;
   status?: string;
@@ -428,7 +429,7 @@ export interface CreateReportInput {
   timezone?: string | null;
   markdown: string;
   generationMode: "deterministic" | "llm";
-  generatedContext: ReportContext;
+  generatedContext?: ReportContext;
   unresolvedPlaceholders?: string[];
 }
 
@@ -1574,6 +1575,11 @@ class ApiClient {
     return { reports: payload.reports.map(normalizeReport) };
   };
 
+  getReport = async (incidentId: string, reportId: string) => {
+    const payload = await this.request<{ report: RawIncidentReport }>(`/incidents/${incidentId}/reports/${reportId}`);
+    return { report: normalizeReport(payload.report) };
+  };
+
   createReport = async (incidentId: string, data: CreateReportInput) => {
     const payload = await this.request<{ report: RawIncidentReport }>(`/incidents/${incidentId}/reports`, "POST", data);
     return { report: normalizeReport(payload.report) };
@@ -1666,7 +1672,7 @@ class ApiClient {
   listInvestigationRecords = (
     caseId: string,
     collection: "runs" | "evidence" | "observations" | "hypotheses" | "findings" | "actions",
-    filters?: { incidentId?: string; runId?: string }
+    filters?: { incidentId?: string; runId?: string; limit?: string }
   ) => this.request<{ items: InvestigationRecord[]; limit: number; offset: number }>(
     this.withQueryParams(`/cases/${caseId}/investigation/${collection}`, filters)
   );

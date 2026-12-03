@@ -25,6 +25,8 @@ const envSchema = z.object({
     .optional()
     .transform((value) => value === "1" || value === "true")
     .default(false),
+  // Express "trust proxy" value: hop count (e.g. "1"), "true", or a subnet/IP list. Unset = do not trust X-Forwarded-For.
+  TRUST_PROXY: z.string().trim().optional(),
   FORENOTES_ALLOW_HEADER_AUTH: z
     .enum(["0", "1", "true", "false"])
     .optional()

@@ -71,38 +71,49 @@ export async function listTimelineEvents(
 ) {
   await requireIncidentMembership(database, userId, incidentId);
   const result = await database.query(buildTimelineListQuery(filter), buildTimelineListParams(incidentId, filter));
-  return Promise.all(
-    result.rows.map(async (row) => {
-      const [attackTagsResult, customTagsResult] = await Promise.all([
-        database.query(
-          `
-            select at.id, at.attack_id, at.name, at.type, at.tactic
-            from timeline_event_attack_tags teat
-            inner join attack_tags at on at.id = teat.attack_tag_id
-            where teat.incident_id = $1 and teat.timeline_event_id = $2
-            order by at.attack_id asc
-          `,
-          [incidentId, row.id]
-        ),
-        database.query(
-          `
-            select ct.id, ct.name, ct.color
-            from timeline_event_custom_tags tect
-            inner join custom_tags ct on ct.id = tect.custom_tag_id
-            where tect.incident_id = $1 and tect.timeline_event_id = $2
-            order by ct.name asc
-          `,
-          [incidentId, row.id]
-        )
-      ]);
+  if (result.rows.length === 0) {
+    return [];
+  }
+  const eventIds = result.rows.map((row) => row.id);
+  const [attackTagsResult, customTagsResult] = await Promise.all([
+    database.query<{ timeline_event_id: string }>(
+      `
+        select teat.timeline_event_id, at.id, at.attack_id, at.name, at.type, at.tactic
+        from timeline_event_attack_tags teat
+        inner join attack_tags at on at.id = teat.attack_tag_id
+        where teat.incident_id = $1 and teat.timeline_event_id = any($2)
+        order by at.attack_id asc
+      `,
+      [incidentId, eventIds]
+    ),
+    database.query<{ timeline_event_id: string }>(
+      `
+        select tect.timeline_event_id, ct.id, ct.name, ct.color
+        from timeline_event_custom_tags tect
+        inner join custom_tags ct on ct.id = tect.custom_tag_id
+        where tect.incident_id = $1 and tect.timeline_event_id = any($2)
+        order by ct.name asc
+      `,
+      [incidentId, eventIds]
+    )
+  ]);
+  const attackTags = groupByEvent(attackTagsResult.rows);
+  const customTags = groupByEvent(customTagsResult.rows);
+  return result.rows.map((row) => ({
+    ...row,
+    attack_tags: attackTags.get(row.id) ?? [],
+    custom_tags: customTags.get(row.id) ?? []
+  }));
+}
 
-      return {
-        ...row,
-        attack_tags: attackTagsResult.rows,
-        custom_tags: customTagsResult.rows
-      };
-    })
-  );
+function groupByEvent<T extends { timeline_event_id: string }>(rows: T[]) {
+  const groups = new Map<string, Omit<T, "timeline_event_id">[]>();
+  for (const { timeline_event_id, ...rest } of rows) {
+    const list = groups.get(timeline_event_id);
+    if (list) list.push(rest);
+    else groups.set(timeline_event_id, [rest]);
+  }
+  return groups;
 }
 
 function buildTimelineListQuery(filter?: TimelineTimeFilter) {

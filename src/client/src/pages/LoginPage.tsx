@@ -171,7 +171,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           </div>
 
           {error && (
-            <p className="rounded-[12px] border border-[var(--color-danger-border)] bg-[var(--color-danger-soft)] px-3 py-2 text-sm text-[var(--color-danger)]">
+            <p className="rounded-[var(--radius-md)] border border-[var(--color-danger-border)] bg-[var(--color-danger-soft)] px-3 py-2 text-sm text-[var(--color-danger)]">
               {error}
             </p>
           )}
@@ -182,7 +182,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         </form>
 
         {SHOW_DEMO_CREDENTIALS && (
-          <p className="mt-5 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+          <p className="mt-5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
             Demo users include <span className="font-mono text-[var(--color-text)]">lead / lead123</span>.
           </p>
         )}

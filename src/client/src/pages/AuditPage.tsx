@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { DataTable } from "@/components/data-table/DataTable";
 import { useAuditLogs } from "@/hooks/use-entities";
 import { useScopeStore } from "@/stores/scope-store";
@@ -16,7 +17,7 @@ export default function AuditPage() {
       <h2 className="mb-1 text-lg font-semibold">{tableDef.title}</h2>
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">{tableDef.subtitle}</p>
       {isLoading ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
+        <Spinner />
       ) : (
         <DataTable columns={tableDef.columns} data={rows} emptyLabel={tableDef.emptyLabel} />
       )}

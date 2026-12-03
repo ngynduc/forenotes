@@ -5,8 +5,8 @@ import type { Database } from "../db/types.js";
 import { AppError, isAppError } from "../errors.js";
 import { requireCasePermission, requirePermission } from "../permissions/permissionService.js";
 import { executeAgentAction } from "../services/agentActionService.js";
-import { listCases } from "../services/caseService.js";
-import { listIncidentsForCase } from "../services/incidentService.js";
+import { listCasesPage } from "../services/caseService.js";
+import { listIncidentsPageForCase } from "../services/incidentService.js";
 import { listCaseMembers } from "../services/membershipService.js";
 import { caseSearchFields, filterDiscoveryRows, incidentSearchFields } from "../services/discovery.js";
 import type { McpPrincipal } from "../services/mcpTokenService.js";
@@ -39,8 +39,22 @@ interface RegistrationContext {
   clientName: string;
 }
 
+// How the Investigation UI renders agent text; keep in step with client/src/components/investigation.
+const WRITING_GUIDE = [
+  "A human reviews what you write in the Forenotes UI before confirming it. Write for that reader.",
+  "Text fields render as Markdown. Lead with the conclusion in one or two sentences, then short paragraphs, lists or tables.",
+  "Label sections on their own line, for example 'Uncertainty: ...' or 'Method: ...'.",
+  "Put structured data such as citations or entities in JSON starting on its own line (a ```json fence is fine). A list of flat objects with five keys or fewer renders as a table.",
+  "In citations put the excerpt and record reference first. Keep one claim per observation.",
+  "Defang indicators in prose (hxxp://, 1[.]2[.]3[.]4). Links and images are not rendered.",
+  "severity is one of critical, high, medium, low. confidence is one of high, medium, low."
+].join("\n");
+const narrative = z.string().describe("Markdown shown to the human reviewer; follow the server instructions for layout.");
+const severitySchema = z.string().describe("One of: critical, high, medium, low.");
+const confidenceSchema = z.string().describe("One of: high, medium, low.");
+
 export function createForenotesMcpServer(context: RegistrationContext) {
-  const server = new McpServer({ name: "forenotes", version: "1.0.0" });
+  const server = new McpServer({ name: "forenotes", version: "1.0.0" }, { instructions: WRITING_GUIDE });
   const register = (
     name: string,
     description: string,
@@ -82,16 +96,16 @@ export function createForenotesMcpServer(context: RegistrationContext) {
     await requirePermission(database, context.principal.user, "investigation:read");
     const limit = Math.min(100, Math.max(1, Number(input.limit ?? 50)));
     const offset = Math.max(0, Number(input.offset ?? 0));
-    const matches = filterDiscoveryRows(await listCases(database, context.principal.user.id), input.query as string | undefined, caseSearchFields);
-    return { items: matches.slice(offset, offset + limit).map(camelize), limit, offset, total: matches.length, hasMore: offset + limit < matches.length };
+    const { rows, total } = await listCasesPage(database, context.principal.user.id, { query: input.query as string | undefined, limit, offset });
+    return { items: rows.map(camelize), limit, offset, total, hasMore: offset + limit < total };
   });
   register("list_incidents", "Discover accessible incidents in a case by name or summary. Returns items with id, caseId, name, summary, severity, and status. Use a selected item's id as incidentId for get_tasks, get_entities, get_timeline, or writes. Do not choose arbitrarily between duplicate names.", z.object({ caseId: caseIdSchema, query: querySchema, ...pageSchema }), false, async (database, input) => {
     const caseId = input.caseId as string;
     await requireCasePermission(database, context.principal.user, caseId, "investigation:read");
     const limit = Number(input.limit ?? 50);
     const offset = Number(input.offset ?? 0);
-    const matches = filterDiscoveryRows(await listIncidentsForCase(database, context.principal.user.id, caseId), input.query as string | undefined, incidentSearchFields);
-    return { items: matches.slice(offset, offset + limit).map(camelize), limit, offset, total: matches.length, hasMore: offset + limit < matches.length };
+    const { rows, total } = await listIncidentsPageForCase(database, context.principal.user.id, caseId, { query: input.query as string | undefined, limit, offset });
+    return { items: rows.map(camelize), limit, offset, total, hasMore: offset + limit < total };
   });
   register("list_case_members", "Discover members of an accessible case by display name or email. Returns items with userId, displayName, email, and caseRole. Use userId as assigneeUserId; assignment still requires membership in the target incident.", z.object({ caseId: caseIdSchema, query: querySchema, ...pageSchema }), false, async (database, input) => {
     const caseId = input.caseId as string;
@@ -151,34 +165,34 @@ export function createForenotesMcpServer(context: RegistrationContext) {
     tokenId: context.principal.accessToken.id, clientName: context.clientName
   }));
   register("complete_investigation_run", "Complete, fail, or cancel an active run.", z.object({
-    ...writeBase, status: z.enum(["completed", "failed", "cancelled"]), summary: z.string().optional()
+    ...writeBase, status: z.enum(["completed", "failed", "cancelled"]), summary: narrative.optional()
   }), true, async (database, input) => completeInvestigationRun(database, context.principal.user, input.runId as string, input as never));
   register("register_evidence", "Register evidence metadata without fetching its locator.", z.object({
     ...writeBase, incidentId: incidentIdSchema.optional(), evidenceType: z.string().min(1), title: z.string().min(1),
-    description: z.string().optional(), sourceLocator: z.string().optional(), hashes: z.record(z.string(), z.string()).optional(),
+    description: narrative.optional(), sourceLocator: z.string().optional(), hashes: z.record(z.string(), z.string()).optional(),
     sizeBytes: z.number().int().nonnegative().optional(), mimeType: z.string().optional(), collectedAt: z.string().datetime().optional(),
     metadata: z.record(z.string(), z.unknown()).optional()
   }), true, async (database, input) => registerEvidence(database, context.principal.user, input as never));
   register("update_evidence", "Edit evidence metadata with full audit history.", z.object({
     ...writeBase, evidenceId: uuid.describe("Evidence UUID from get_evidence items[].id or register_evidence id."), evidenceType: z.string().min(1).optional(), title: z.string().min(1).optional(),
-    description: z.string().nullable().optional(), sourceLocator: z.string().nullable().optional(), hashes: z.record(z.string(), z.string()).optional(),
+    description: narrative.nullable().optional(), sourceLocator: z.string().nullable().optional(), hashes: z.record(z.string(), z.string()).optional(),
     sizeBytes: z.number().int().nonnegative().nullable().optional(), mimeType: z.string().nullable().optional(),
     collectedAt: z.string().datetime().nullable().optional(), metadata: z.record(z.string(), z.unknown()).optional()
   }), true, async (database, input) => updateEvidence(database, context.principal.user, input.evidenceId as string, input as never));
   register("create_observation", "Create an evidence-supported observation.", z.object({
-    ...writeBase, incidentId: incidentIdSchema.optional(), title: z.string().min(1), description: z.string().min(1),
+    ...writeBase, incidentId: incidentIdSchema.optional(), title: z.string().min(1), description: narrative.min(1),
     observedAt: z.string().datetime().optional(), evidenceIds: z.array(uuid.describe("Evidence UUID from get_evidence or register_evidence, in the same case.")).min(1)
   }), true, async (database, input) => createObservation(database, context.principal.user, input as never));
   register("update_observation", "Update an observation while retaining support.", z.object({
-    ...writeBase, observationId: uuid.describe("Observation UUID from get_observations items[].id or create_observation id."), title: z.string().min(1).optional(), description: z.string().min(1).optional(),
+    ...writeBase, observationId: uuid.describe("Observation UUID from get_observations items[].id or create_observation id."), title: z.string().min(1).optional(), description: narrative.min(1).optional(),
     observedAt: z.string().datetime().nullable().optional(), evidenceIds: z.array(uuid.describe("Evidence UUID from get_evidence or register_evidence, in the same case.")).min(1).optional()
   }), true, async (database, input) => updateObservation(database, context.principal.user, input.observationId as string, input as never));
   register("create_hypothesis", "Create an observation-supported hypothesis.", z.object({
-    ...writeBase, incidentId: incidentIdSchema.optional(), title: z.string().min(1), description: z.string().min(1),
+    ...writeBase, incidentId: incidentIdSchema.optional(), title: z.string().min(1), description: narrative.min(1),
     status: z.enum(["open", "supported", "rejected"]).optional(), observationIds: z.array(uuid.describe("Observation UUID from get_observations or create_observation, in the same case.")).min(1)
   }), true, async (database, input) => createHypothesis(database, context.principal.user, input as never));
   register("update_hypothesis", "Update a hypothesis while retaining support.", z.object({
-    ...writeBase, hypothesisId: uuid.describe("Hypothesis UUID from get_hypotheses items[].id or create_hypothesis id."), title: z.string().min(1).optional(), description: z.string().min(1).optional(),
+    ...writeBase, hypothesisId: uuid.describe("Hypothesis UUID from get_hypotheses items[].id or create_hypothesis id."), title: z.string().min(1).optional(), description: narrative.min(1).optional(),
     status: z.enum(["open", "supported", "rejected"]).optional(), observationIds: z.array(uuid.describe("Observation UUID from get_observations or create_observation, in the same case.")).min(1).optional()
   }), true, async (database, input) => updateHypothesis(database, context.principal.user, input.hypothesisId as string, input as never));
   register("add_timeline_event", "Add an incident timeline event.", z.object({
@@ -218,12 +232,12 @@ export function createForenotesMcpServer(context: RegistrationContext) {
     assigneeUserId: uuid.describe("User UUID from list_case_members items[].userId. Must belong to the target incident.").optional(), dueAt: z.string().datetime().nullable().optional()
   }), true, async (database, input) => { await requireRunIncident(database, context.principal.user, input.runId as string, input.incidentId as string); return camelize(await updateTask(database, context.principal.user, input.incidentId as string, input.taskId as string, input as never)); });
   register("create_draft_finding", "Create a human-reviewable supported draft finding.", z.object({
-    ...writeBase, incidentId: incidentIdSchema, title: z.string().min(1), description: z.string().optional(), severity: z.string().optional(),
-    confidence: z.string().optional(), impact: z.string().optional(), recommendation: z.string().optional(), observationIds: z.array(uuid.describe("Observation UUID from get_observations or create_observation, in the same case.")).min(1)
+    ...writeBase, incidentId: incidentIdSchema, title: z.string().min(1), description: narrative.optional(), severity: severitySchema.optional(),
+    confidence: confidenceSchema.optional(), impact: narrative.optional(), recommendation: narrative.optional(), observationIds: z.array(uuid.describe("Observation UUID from get_observations or create_observation, in the same case.")).min(1)
   }), true, async (database, input) => createDraftFinding(database, context.principal.user, input as never));
   register("update_draft_finding", "Update a supported draft finding without changing its status.", z.object({
-    ...writeBase, incidentId: incidentIdSchema, findingId: uuid.describe("Finding UUID from get_findings items[].id or create_draft_finding id."), title: z.string().min(1).optional(), description: z.string().optional(), severity: z.string().optional(),
-    confidence: z.string().optional(), impact: z.string().optional(), recommendation: z.string().optional(), observationIds: z.array(uuid.describe("Observation UUID from get_observations or create_observation, in the same case.")).min(1).optional()
+    ...writeBase, incidentId: incidentIdSchema, findingId: uuid.describe("Finding UUID from get_findings items[].id or create_draft_finding id."), title: z.string().min(1).optional(), description: narrative.optional(), severity: severitySchema.optional(),
+    confidence: confidenceSchema.optional(), impact: narrative.optional(), recommendation: narrative.optional(), observationIds: z.array(uuid.describe("Observation UUID from get_observations or create_observation, in the same case.")).min(1).optional()
   }), true, async (database, input) => updateDraftFinding(database, context.principal.user, input.findingId as string, input as never));
 
   return server;
@@ -233,7 +247,7 @@ function entityCreateSchema() {
   return z.object({ ...writeBase, incidentId: incidentIdSchema, entityType: z.enum(["system", "account", "indicator"]),
     hostname: z.string().optional(), ipAddress: z.string().optional(), os: z.string().optional(), status: z.string().optional(), owner: z.string().optional(), notes: z.string().optional(),
     username: z.string().optional(), domain: z.string().optional(), indicatorType: z.string().optional(), value: z.string().optional(),
-    description: z.string().optional(), confidence: z.string().optional(), source: z.string().optional(), firstSeenAt: z.string().datetime().optional(), lastSeenAt: z.string().datetime().optional() });
+    description: narrative.optional(), confidence: confidenceSchema.optional(), source: z.string().optional(), firstSeenAt: z.string().datetime().optional(), lastSeenAt: z.string().datetime().optional() });
 }
 
 function entityUpdateSchema() {
@@ -313,9 +327,9 @@ async function searchCase(database: Database, principal: McpPrincipal, input: Re
   const offset = Math.max(0, Number(input.offset ?? 0));
   const pattern = `%${String(input.query).trim()}%`;
   const result = await database.query(
-    `select 'evidence' as record_type,id,title,description,run_id,incident_id,created_at from evidence_records where case_id=$1 and (title ilike $2 or description ilike $2)
-     union all select 'observation',id,title,description,run_id,incident_id,created_at from observations where case_id=$1 and (title ilike $2 or description ilike $2)
-     union all select 'hypothesis',id,title,description,run_id,incident_id,created_at from hypotheses where case_id=$1 and (title ilike $2 or description ilike $2)
+    `select 'evidence' as record_type,id,title,substring(description, 1, 200) as description,run_id,incident_id,created_at from evidence_records where case_id=$1 and (title ilike $2 or description ilike $2)
+     union all select 'observation',id,title,substring(description, 1, 200),run_id,incident_id,created_at from observations where case_id=$1 and (title ilike $2 or description ilike $2)
+     union all select 'hypothesis',id,title,substring(description, 1, 200),run_id,incident_id,created_at from hypotheses where case_id=$1 and (title ilike $2 or description ilike $2)
      order by created_at desc limit $3 offset $4`,
     [caseId, pattern, limit, offset]
   );

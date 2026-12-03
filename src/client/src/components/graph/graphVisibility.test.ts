@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GraphEdge, GraphNode, GraphResponse } from "@shared/graph-types";
-import { filterAssignmentEdges, filterSupportingTimelineEvents, filterToFocusedFinding } from "./graphVisibility";
+import { filterAssignmentEdges, filterSupportingTimelineEvents, filterToFocusedEvent } from "./graphVisibility";
 
 const node = (id: string, type: GraphNode["type"]): GraphNode => ({ id, type, entityId: id, label: id });
 const edge = (source: string, target: string, type: GraphEdge["type"], derived = true): GraphEdge =>
@@ -69,19 +69,20 @@ describe("filterSupportingTimelineEvents", () => {
   });
 });
 
-describe("Finding focus", () => {
+describe("Event focus", () => {
+  const support = { ...node("s1", "timeline_event"), entityId: "s1", metadata: { eventRole: "supporting", primaryEventId: "t1" } };
   const input = graph(
-    [node("f1", "finding"), node("f2", "finding"), node("t1", "timeline_event"), node("t2", "timeline_event"), node("sys", "system")],
-    [edge("t1", "f1", "evidence_for"), edge("t2", "f2", "evidence_for"), edge("f1", "sys", "related_to")]
+    [node("t1", "timeline_event"), node("t2", "timeline_event"), support, node("sys", "system"), node("acct", "account")],
+    [edge("t1", "sys", "related_to"), edge("t2", "acct", "related_to"), edge("t1", "s1", "related_to")]
   );
-  it("shows only findings when nothing is focused", () => {
-    const result = filterToFocusedFinding(input, null);
-    expect(result.nodes.map(n => n.id)).toEqual(["f1", "f2"]);
+  it("shows only primary timeline events when nothing is focused", () => {
+    const result = filterToFocusedEvent(input, null);
+    expect(result.nodes.map(n => n.id)).toEqual(["t1", "t2"]);
     expect(result.edges).toEqual([]);
   });
-  it("adds only the focused finding's direct neighbours", () => {
-    const result = filterToFocusedFinding(input, "f1");
-    expect(result.nodes.map(n => n.id)).toEqual(["f1", "f2", "t1", "sys"]);
-    expect(result.edges.map(e => e.id)).toEqual(["t1-f1-evidence_for", "f1-sys-related_to"]);
+  it("adds only the focused event's direct neighbours", () => {
+    const result = filterToFocusedEvent(input, "t1");
+    expect(result.nodes.map(n => n.id)).toEqual(["t1", "t2", "s1", "sys"]);
+    expect(result.edges.map(e => e.id)).toEqual(["t1-sys-related_to", "t1-s1-related_to"]);
   });
 });

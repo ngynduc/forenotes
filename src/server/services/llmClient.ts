@@ -1,5 +1,7 @@
 import { env } from "../env.js";
 import { AppError } from "../errors.js";
+import { pinnedFetch } from "./pinnedFetch.js";
+import { allowUnsafeLlmEndpoints, assertLlmDestinationResolvesPublicly, isBlockedLlmHost } from "./llmEndpointGuard.js";
 
 /** Provider settings as resolved from user settings or LLM_* env vars. */
 export interface LlmCallConfig {
@@ -39,25 +41,31 @@ export function resolveChatCompletionsRequest(config: LlmCallConfig) {
   return { url, model, headers };
 }
 
+const nativeFetch = globalThis.fetch;
+
 async function post(config: LlmCallConfig, body: Record<string, unknown>, signal?: AbortSignal) {
   const { url, model, headers } = resolveChatCompletionsRequest(config);
+  // Re-check at request time (defaults included) so DNS changes after save cannot reach internal hosts.
+  if (!allowUnsafeLlmEndpoints() && isBlockedLlmHost(new URL(url).hostname)) {
+    throw new AppError(400, "LLM API base URL cannot target local, private, link-local, or metadata hosts.");
+  }
+  await assertLlmDestinationResolvesPublicly(url);
+  signal?.throwIfAborted();
   const timeout = AbortSignal.timeout(env.LLM_TIMEOUT_MS);
-  const response = await fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ ...body, model }),
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout
-  });
+  const payload = JSON.stringify({ ...body, model });
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  // The pinned transport re-validates the resolved address on the socket itself (no DNS-rebinding window).
+  // A replaced global fetch (tests, instrumentation) or the explicit unsafe-endpoint opt-in keeps plain fetch.
+  const response = allowUnsafeLlmEndpoints() || globalThis.fetch !== nativeFetch
+    ? await fetch(url, { redirect: "manual", method: "POST", headers, body: payload, signal: requestSignal })
+    : await pinnedFetch(url, { method: "POST", headers, body: payload, signal: requestSignal });
+  if (response.status >= 300 && response.status < 400) {
+    throw new AppError(502, "LLM provider redirected the request; redirects are not followed.");
+  }
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    let message = text;
-    try {
-      const parsed = JSON.parse(text) as { error?: { message?: unknown } | string };
-      message = String(typeof parsed.error === "string" ? parsed.error : parsed.error?.message ?? text);
-    } catch {
-      // Non-JSON error body; use it as-is.
-    }
-    throw new AppError(502, `LLM provider returned HTTP ${response.status}${message ? `: ${message.slice(0, 300)}` : ""}`);
+    // Upstream error bodies are not echoed: a caller could use them to read internal HTTPS services.
+    await response.body?.cancel().catch(() => undefined);
+    throw new AppError(502, `LLM provider returned HTTP ${response.status}.`);
   }
   return response;
 }

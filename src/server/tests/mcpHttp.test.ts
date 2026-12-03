@@ -177,6 +177,9 @@ describe("MCP Streamable HTTP endpoint", () => {
       const tasksTool = tools.tools.find((tool) => tool.name === "get_tasks");
       expect(JSON.stringify(tasksTool?.inputSchema)).toContain("list_incidents");
       expect(JSON.stringify(tasksTool?.inputSchema)).toContain("list_cases");
+      expect(client.getInstructions()).toContain("renders as a table");
+      const findingTool = tools.tools.find((tool) => tool.name === "create_draft_finding");
+      expect(JSON.stringify(findingTool?.inputSchema)).toContain("critical, high, medium, low");
       const first = await client.callTool({ name: "list_cases", arguments: { query: " acME 100% ", limit: 1 } });
       expect(first.isError).not.toBe(true);
       expect(first.structuredContent).toMatchObject({ items: [expect.objectContaining({ caseName: "MCP Case", clientName: "Acme 100%" })], total: 2, hasMore: true });

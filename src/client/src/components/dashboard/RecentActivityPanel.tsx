@@ -63,7 +63,7 @@ export function RecentActivityPanel({ items, timezone, limit = 8, compact = fals
       </div>
 
       {visibleItems.length === 0 ? (
-        <p className="rounded-[8px] border border-dashed border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 py-8 text-center text-sm text-[var(--color-text-muted)]">
+        <p className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 py-8 text-center text-sm text-[var(--color-text-muted)]">
           No recent activity.
         </p>
       ) : (
@@ -72,7 +72,7 @@ export function RecentActivityPanel({ items, timezone, limit = 8, compact = fals
             <li key={item.id}>
               <button
                 type="button"
-                className="grid w-full gap-3 rounded-[8px] border border-transparent px-3 py-3 text-left transition-[background-color,border-color] hover:border-[var(--color-border)] hover:bg-[var(--color-surface-muted)] md:grid-cols-[minmax(0,1fr)_auto]"
+                className="grid w-full gap-3 rounded-[var(--radius-sm)] border border-transparent px-3 py-3 text-left transition-[background-color,border-color] hover:border-[var(--color-border)] hover:bg-[var(--color-surface-muted)] md:grid-cols-[minmax(0,1fr)_auto]"
                 onClick={() => openActivityItem(item)}
               >
                 <div className="min-w-0">

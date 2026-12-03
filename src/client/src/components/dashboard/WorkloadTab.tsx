@@ -31,12 +31,12 @@ export function WorkloadTab({ data }: WorkloadTabProps) {
       <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.9fr)]">
         <div className="space-y-3">
           {data.workload.length === 0 ? (
-            <p className="rounded-[8px] border border-dashed border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 py-8 text-center text-sm text-[var(--color-text-muted)]">
+            <p className="rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 py-8 text-center text-sm text-[var(--color-text-muted)]">
               No workload data.
             </p>
           ) : (
             data.workload.map((row) => (
-              <div key={row.assignee.id} className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3">
+              <div key={row.assignee.id} className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="truncate text-sm font-semibold text-[var(--color-text)]">{row.assignee.name}</span>
                   <span className="font-mono text-xs font-semibold text-[var(--color-text-muted)]">{row.taskCount} open</span>
@@ -54,7 +54,7 @@ export function WorkloadTab({ data }: WorkloadTabProps) {
           )}
         </div>
 
-        <div className="overflow-x-auto rounded-[8px] border border-[var(--color-border)]">
+        <div className="overflow-x-auto rounded-[var(--radius-sm)] border border-[var(--color-border)]">
           <table className="min-w-[420px] w-full border-collapse text-left text-sm">
             <thead className="bg-[var(--color-surface-muted)] text-xs uppercase tracking-wide text-[var(--color-text-muted)]">
               <tr>

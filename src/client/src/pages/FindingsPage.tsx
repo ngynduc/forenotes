@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { InlineEntityTable, type InlineTableField } from "@/components/data-table/InlineEntityTable";
@@ -95,7 +96,7 @@ export default function FindingsPage() {
         )}
       </div>
       {isLoading ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
+        <Spinner />
       ) : (
         <>
           <TimeFilterBar

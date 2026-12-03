@@ -15,7 +15,7 @@ export function createNotificationRoutes(database: Database) {
     asyncHandler(async (request, response) => {
       const user = await getAuthenticatedUser(request, database);
       await requirePermission(database, user, "notification:read");
-      response.json({ notifications: await listNotifications(database, user.id) });
+      response.json({ notifications: await listNotifications(database, user.id, typeof request.query.before === "string" ? request.query.before : undefined) });
     })
   );
 

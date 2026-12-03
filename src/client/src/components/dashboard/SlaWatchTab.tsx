@@ -1,3 +1,4 @@
+import { SeverityBadge } from "@/components/shared/SeverityBadge";
 import { useMemo, useReducer } from "react";
 import type { DashboardSlaResponse } from "@shared/graph-types";
 import { Badge } from "@/components/ui/Badge";
@@ -154,12 +155,7 @@ function TaskRow({ task, timezone }: { task: SlaWatchRow; timezone: string }) {
 }
 
 function PriorityBadge({ priority }: { priority: string }) {
-  const className = priority === "critical" || priority === "high"
-    ? "border-[var(--color-danger-border)] bg-[var(--color-danger-soft)] text-[var(--color-danger)]"
-    : priority === "medium"
-      ? "border-[var(--color-warning-border)] bg-[var(--color-warning-soft)] text-[var(--color-warning)]"
-      : "border-[var(--color-success-border)] bg-[var(--color-success-soft)] text-[var(--color-success)]";
-  return <Badge variant="outline" className={cn("capitalize", className)}>{priority}</Badge>;
+  return <SeverityBadge value={priority} />;
 }
 
 function formatSlaState(state: SlaState) {

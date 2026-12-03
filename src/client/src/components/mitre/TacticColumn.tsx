@@ -4,10 +4,11 @@ import { TechniqueCard } from "./TechniqueCard";
 interface TacticColumnProps {
   tactic: MitreTactic;
   techniques: MitreTechnique[];
+  selectedTechniqueId?: string;
   onSelectTechnique: (technique: MitreTechnique) => void;
 }
 
-export function TacticColumn({ tactic, techniques, onSelectTechnique }: TacticColumnProps) {
+export function TacticColumn({ tactic, techniques, selectedTechniqueId, onSelectTechnique }: TacticColumnProps) {
   return (
     <div className="flex min-w-[160px] flex-col rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)]">
       <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2">
@@ -20,11 +21,12 @@ export function TacticColumn({ tactic, techniques, onSelectTechnique }: TacticCo
             <TechniqueCard
               key={tech.id}
               technique={tech}
+              selected={tech.id === selectedTechniqueId}
               onClick={() => onSelectTechnique(tech)}
             />
           ))}
         {techniques.length === 0 && (
-          <p className="py-2 text-center text-[10px] text-[var(--color-text-soft)]">No techniques</p>
+          <p className="py-2 text-center text-[11px] text-[var(--color-text-soft)]">No techniques</p>
         )}
       </div>
     </div>

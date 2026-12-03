@@ -7,6 +7,7 @@ import { requireIncidentMembership, requirePermission } from "../permissions/per
 import { getDataDir, getUploadsDir } from "../storage.js";
 import type { AuthenticatedUser } from "./authService.js";
 import { createAuditLog } from "./auditLogService.js";
+import { assertImageMatchesContentType } from "./imageSignature.js";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -141,6 +142,8 @@ export async function uploadTaskNoteImage(
   if (input.data.length > MAX_IMAGE_BYTES) {
     throw new AppError(413, "Image upload must be 10MB or smaller.");
   }
+
+  assertImageMatchesContentType(input.data, input.contentType);
 
   const id = randomUUID();
   const filename = safeDisplayFilename(input.filename, "image");

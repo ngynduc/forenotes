@@ -32,7 +32,7 @@ export function TechniqueInspector({ technique, onClose }: TechniqueInspectorPro
               <ul className="mt-1 space-y-1">
                 {technique.evidence.map((ev) => (
                   <li key={ev.entityId} className="text-sm">
-                    <Badge variant="outline" className="mr-1 text-[10px]">{ev.entityType}</Badge>
+                    <Badge variant="outline" className="mr-1 text-[11px]">{ev.entityType}</Badge>
                     {ev.title}
                   </li>
                 ))}

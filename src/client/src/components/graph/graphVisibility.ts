@@ -40,23 +40,26 @@ export function filterSupportingTimelineEvents(graph: GraphResponse, expandedPri
   };
 }
 
-// Only findings are shown until one is focused; then its direct neighbours (and expanded supporting events) appear too.
-export function filterToFocusedFinding(
+export const isAnchorNode = (node: { type: string; metadata?: Record<string, unknown> }) =>
+  node.type === "timeline_event" && (node.metadata?.eventRole ?? "primary") !== "supporting";
+
+// Only primary timeline events are shown until one is focused; then its direct neighbours (and expanded supporting events) appear too.
+export function filterToFocusedEvent(
   graph: GraphResponse,
-  focusedFindingId: string | null,
+  focusedEventId: string | null,
   expandedPrimaryEventIds: ReadonlySet<string> = new Set()
 ): GraphResponse {
   const neighbourIds = new Set<string>();
-  if (focusedFindingId) {
+  if (focusedEventId) {
     for (const edge of graph.edges) {
-      if (edge.source === focusedFindingId) neighbourIds.add(edge.target);
-      else if (edge.target === focusedFindingId) neighbourIds.add(edge.source);
+      if (edge.source === focusedEventId) neighbourIds.add(edge.target);
+      else if (edge.target === focusedEventId) neighbourIds.add(edge.source);
     }
   }
   const nodes = graph.nodes.filter((node) => {
-    if (node.type === "finding" || node.id === focusedFindingId || neighbourIds.has(node.id)) return true;
+    if (isAnchorNode(node) || node.id === focusedEventId || neighbourIds.has(node.id)) return true;
     const primaryEventId = node.metadata?.primaryEventId;
-    return focusedFindingId !== null && typeof primaryEventId === "string" && expandedPrimaryEventIds.has(primaryEventId);
+    return focusedEventId !== null && typeof primaryEventId === "string" && expandedPrimaryEventIds.has(primaryEventId);
   });
   const visibleIds = new Set(nodes.map((node) => node.id));
   const edges = graph.edges.filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target));

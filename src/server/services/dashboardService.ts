@@ -1,3 +1,4 @@
+import { withReadConnection } from "../db/transaction.js";
 import type {
   DashboardActivity,
   DashboardActivityResponse,
@@ -117,11 +118,23 @@ type ActivityRow = {
 
 type DashboardScope = "team" | "self";
 
+/** Findings are aggregated in SQL instead of loading every visible row. */
+type FindingStat = {
+  case_id: string;
+  incident_id: string;
+  status: string;
+  count: number;
+  stale_count: number;
+  last_activity: DbTimestamp;
+};
+
 interface DashboardDataset {
   scope: DashboardScope;
   cases: CaseRow[];
   incidents: IncidentRow[];
-  findings: FindingRow[];
+  findingStats: FindingStat[];
+  recentOpenFindings: FindingRow[];
+  recentFindingTimes: Array<{ created_at: DbTimestamp }>;
   tasks: DashboardTaskItem[];
   timelineEvents: TimelineRow[];
   notifications: NotificationRow[];
@@ -184,7 +197,7 @@ export async function getDashboardSummary(database: Database, user: Authenticate
 
   const openCases = dataset.cases.filter((entry) => entry.status !== "closed").length;
   const openIncidents = dataset.incidents.filter((entry) => entry.status !== "closed").length;
-  const unresolvedFindings = dataset.findings.filter((entry) => isOpenFinding(entry)).length;
+  const unresolvedFindings = countOpenFindings(dataset);
   const openTasks = dataset.tasks.filter((entry) => entry.status !== "done").length;
   const sla = buildSlaSummary(dataset, now);
   const unread = buildUnreadSummary(dataset.notifications);
@@ -213,7 +226,7 @@ export async function getDashboardSummary(database: Database, user: Authenticate
     breakdowns: {
       caseStatus: toBreakdown(dataset.cases, "status"),
       incidentSeverity: toBreakdown(dataset.incidents, "severity", ["critical", "high", "medium", "low", "unknown"]),
-      findingStatus: toBreakdown(dataset.findings, "status", ["draft", "confirmed", "resolved", "false_positive"]),
+      findingStatus: toBreakdown(dataset.findingStats, "status", ["draft", "confirmed", "resolved", "false_positive"]),
       taskStatus: toBreakdown(dataset.tasks, "status", ["todo", "in_progress", "blocked", "done"])
     },
     activity: buildActivitySeries(dataset),
@@ -222,11 +235,7 @@ export async function getDashboardSummary(database: Database, user: Authenticate
       .filter((task) => task.status !== "done" && ["critical", "high"].includes(task.priority))
       .sort(compareTasksByDue)
       .slice(0, 5),
-    recentFindings: dataset.findings
-      .filter((finding) => isOpenFinding(finding))
-      .sort((left, right) => millis(right.updated_at ?? right.created_at) - millis(left.updated_at ?? left.created_at))
-      .slice(0, 5)
-      .map(mapFindingItem),
+    recentFindings: dataset.recentOpenFindings.map(mapFindingItem),
     activeIncidentSnapshot: buildIncidentHealth(dataset, now).slice(0, 5),
     unreadUpdates: dataset.notifications.filter((notification) => notification.unseen).slice(0, 5).map(mapUnreadUpdate)
   };
@@ -267,7 +276,7 @@ export async function getDashboardCharts(database: Database, user: Authenticated
     caseIncidentHealth: [
       { label: "Active cases", value: cases.filter((entry) => entry.status !== "closed").length },
       { label: "Active incidents", value: incidents.filter((entry) => entry.status !== "closed").length },
-      { label: "Open findings", value: dataset.findings.filter((entry) => isOpenFinding(entry)).length },
+      { label: "Open findings", value: countOpenFindings(dataset) },
       { label: "Open tasks", value: dataset.tasks.filter((entry) => entry.status !== "done").length },
       { label: "SLA risk", value: cases.reduce((total, entry) => total + entry.slaRiskCount, 0) }
     ]
@@ -350,17 +359,19 @@ async function loadDashboardDataset(database: Database, user: AuthenticatedUser)
   }
   const dataset = (async () => {
     await requireDashboardRead(database, user);
-    const [cases, incidents, findings, tasks, timelineEvents, notifications, recentActivity] = await Promise.all([
-      listVisibleCases(database, user.id),
-      listVisibleIncidents(database, user.id),
-      listVisibleFindings(database, user.id),
-      listVisibleTasks(database, user),
-      listVisibleTimelineEvents(database, user.id),
-      listVisibleNotifications(database, user.id),
-      listRecentActivity(database, user, 20)
-    ]);
+    const [cases, incidents, findingStats, recentOpenFindings, recentFindingTimes, tasks, timelineEvents, notifications, recentActivity] = await withReadConnection(database, (db) => Promise.all([
+      listVisibleCases(db, user.id),
+      listVisibleIncidents(db, user.id),
+      listFindingStats(db, user.id),
+      listRecentOpenFindings(db, user.id),
+      listRecentFindingTimes(db, user.id),
+      listVisibleTasks(db, user),
+      listVisibleTimelineEvents(db, user.id),
+      listVisibleNotifications(db, user.id),
+      listRecentActivity(db, user, 20)
+    ]));
 
-    return { scope: getDashboardScope(user), cases, incidents, findings, tasks, timelineEvents, notifications, recentActivity };
+    return { scope: getDashboardScope(user), cases, incidents, findingStats, recentOpenFindings, recentFindingTimes, tasks, timelineEvents, notifications, recentActivity };
   })();
   dashboardDatasetCache.set(user, dataset);
   return dataset;
@@ -410,7 +421,28 @@ async function listVisibleIncidents(database: Database, userId: string) {
   return result.rows;
 }
 
-async function listVisibleFindings(database: Database, userId: string) {
+async function listFindingStats(database: Database, userId: string) {
+  const result = await database.query<FindingStat>(
+    `
+      select
+        i.case_id,
+        f.incident_id,
+        f.status,
+        count(*)::int as count,
+        count(*) filter (where f.created_at <= now() - interval '7 days')::int as stale_count,
+        max(coalesce(f.updated_at, f.created_at)) as last_activity
+      from findings f
+      inner join incidents i on i.id = f.incident_id
+      inner join case_members cm on cm.case_id = i.case_id
+      where cm.user_id = $1
+      group by i.case_id, f.incident_id, f.status
+    `,
+    [userId]
+  );
+  return result.rows;
+}
+
+async function listRecentOpenFindings(database: Database, userId: string) {
   const result = await database.query<FindingRow>(
     `
       select
@@ -428,8 +460,23 @@ async function listVisibleFindings(database: Database, userId: string) {
       inner join incidents i on i.id = f.incident_id
       inner join cases c on c.id = i.case_id
       inner join case_members cm on cm.case_id = i.case_id
-      where cm.user_id = $1
+      where cm.user_id = $1 and f.status not in ('resolved', 'false_positive')
       order by f.updated_at desc
+      limit 5
+    `,
+    [userId]
+  );
+  return result.rows;
+}
+
+async function listRecentFindingTimes(database: Database, userId: string) {
+  const result = await database.query<{ created_at: DbTimestamp }>(
+    `
+      select f.created_at
+      from findings f
+      inner join incidents i on i.id = f.incident_id
+      inner join case_members cm on cm.case_id = i.case_id
+      where cm.user_id = $1 and f.created_at >= now() - interval '8 days'
     `,
     [userId]
   );
@@ -494,6 +541,7 @@ async function listVisibleTimelineEvents(database: Database, userId: string) {
       inner join incidents i on i.id = te.incident_id
       inner join case_members cm on cm.case_id = i.case_id
       where cm.user_id = $1
+        and coalesce(te.created_at, te.event_time) >= now() - interval '8 days'
       order by te.event_time desc
     `,
     [userId]
@@ -527,6 +575,7 @@ async function listVisibleNotifications(database: Database, userId: string) {
       left join cases direct_case on n.entity_type = 'case' and direct_case.id = n.entity_id
       where n.recipient_user_id = $1
       order by n.created_at desc
+      limit 200
     `,
     [userId]
   );
@@ -689,7 +738,7 @@ function buildSlaSummary(dataset: DashboardDataset, now: number): DashboardSla {
   const next72h = Math.max(dueSoonTasks - next24h, 0);
   const blockedTasks = dataset.tasks.filter((task) => task.status === "blocked").length;
   const staleIncidents = dataset.incidents.filter((entry) => isStale(entry.updated_at, now, 72)).length;
-  const agingFindings = dataset.findings.filter((entry) => isOpenFinding(entry) && isStale(entry.created_at, now, 7 * 24)).length;
+  const agingFindings = dataset.findingStats.filter(isOpenFinding).reduce((total, entry) => total + entry.stale_count, 0);
   const unreadNotifications = dataset.notifications.filter((entry) => entry.unseen).length;
 
   return {
@@ -721,7 +770,7 @@ function buildActivitySeries(dataset: DashboardDataset): DashboardActivity[] {
   const dayKeys = buildDayKeys(7);
   const buckets = new Map(dayKeys.map((day) => [day, { day, findings: 0, tasks: 0, timeline: 0 }]));
 
-  for (const finding of dataset.findings) {
+  for (const finding of dataset.recentFindingTimes) {
     incrementBucket(buckets, finding.created_at, "findings");
   }
   for (const task of dataset.tasks) {
@@ -757,12 +806,14 @@ function buildCaseHealth(dataset: DashboardDataset, now: number): DashboardCaseH
     if (isStale(incident.updated_at, now, 72)) entry.slaRiskCount += 1;
   }
 
-  for (const finding of dataset.findings) {
-    const entry = byCase.get(finding.case_id);
+  for (const stat of dataset.findingStats) {
+    const entry = byCase.get(stat.case_id);
     if (!entry) continue;
-    if (isOpenFinding(finding)) entry.openFindings += 1;
-    entry.lastActivityAt = latestIso(entry.lastActivityAt, finding.updated_at, finding.created_at);
-    if (isOpenFinding(finding) && isStale(finding.created_at, now, 7 * 24)) entry.slaRiskCount += 1;
+    if (isOpenFinding(stat)) {
+      entry.openFindings += stat.count;
+      entry.slaRiskCount += stat.stale_count;
+    }
+    entry.lastActivityAt = latestIso(entry.lastActivityAt, stat.last_activity);
   }
 
   for (const task of dataset.tasks) {
@@ -796,12 +847,14 @@ function buildIncidentHealth(dataset: DashboardDataset, now: number): DashboardI
     });
   }
 
-  for (const finding of dataset.findings) {
-    const entry = byIncident.get(finding.incident_id);
+  for (const stat of dataset.findingStats) {
+    const entry = byIncident.get(stat.incident_id);
     if (!entry) continue;
-    if (isOpenFinding(finding)) entry.openFindings += 1;
-    entry.lastActivityAt = latestIso(entry.lastActivityAt, finding.updated_at, finding.created_at);
-    if (isOpenFinding(finding) && isStale(finding.created_at, now, 7 * 24)) entry.slaRiskCount += 1;
+    if (isOpenFinding(stat)) {
+      entry.openFindings += stat.count;
+      entry.slaRiskCount += stat.stale_count;
+    }
+    entry.lastActivityAt = latestIso(entry.lastActivityAt, stat.last_activity);
   }
 
   for (const task of dataset.tasks) {
@@ -830,7 +883,8 @@ function toBreakdown<T extends object>(rows: T[], key: keyof T, preferredOrder: 
   const counts = new Map<string, number>();
   for (const row of rows) {
     const value = String(row[key] ?? "unknown");
-    counts.set(value, (counts.get(value) || 0) + 1);
+    const weight = "count" in row && typeof row.count === "number" ? row.count : 1;
+    counts.set(value, (counts.get(value) || 0) + weight);
   }
 
   const preferred = preferredOrder
@@ -849,6 +903,10 @@ function toLabeledValue(item: DashboardBreakdown) {
     label: item.value.replace(/_/g, " "),
     value: item.count
   };
+}
+
+function countOpenFindings(dataset: DashboardDataset) {
+  return dataset.findingStats.filter(isOpenFinding).reduce((total, entry) => total + entry.count, 0);
 }
 
 function isOpenFinding(finding: Pick<FindingRow, "status">) {

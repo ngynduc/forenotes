@@ -1,13 +1,21 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Activity, AlertTriangle, Bot, CheckCircle2, Database, FlaskConical, Network, SearchCheck } from "lucide-react";
+import { NamesContext, RecordView } from "@/components/investigation/RecordView";
+import { SupportChain } from "@/components/investigation/SupportChain";
+import { previewText } from "@/components/investigation/structured";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ScopeGate } from "@/components/shared/ScopeGate";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
 import { usePermissions } from "@/hooks/use-auth";
+import { useCaseMembers, useCases } from "@/hooks/use-cases";
+import { useIncidents } from "@/hooks/use-incidents";
 import { type InvestigationCollection, useInvestigationRecords, useUpdateInvestigationRecord } from "@/hooks/use-investigation";
 import { api, type InvestigationRecord } from "@/lib/api";
+import { buildMemberNameMap } from "@/lib/memberDisplay";
 import { useScopeStore } from "@/stores/scope-store";
 
 const TABS: Array<{ id: InvestigationCollection; label: string; icon: typeof Activity }> = [
@@ -29,15 +37,31 @@ export default function InvestigationPage() {
   const updateRecord = useUpdateInvestigationRecord();
   const [editing, setEditing] = useState<InvestigationRecord | null>(null);
   const [editForm, setEditForm] = useState({ title: "", description: "" });
+  const [viewing, setViewing] = useState<InvestigationRecord | null>(null);
   const { can } = usePermissions();
   const queryClient = useQueryClient();
   const confirmFinding = useMutation({
     mutationFn: (finding: InvestigationRecord) => api.updateFinding(finding.incidentId!, finding.id, { status: "confirmed" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["investigation"] })
+    onSuccess: () => {
+      setViewing(null);
+      return queryClient.invalidateQueries({ queryKey: ["investigation"] });
+    }
   });
 
   const runOptions = useMemo(() => runs.data?.items ?? [], [runs.data?.items]);
+  const members = useCaseMembers(caseId);
+  const cases = useCases();
+  const incidents = useIncidents();
+  const names: Record<string, string> = {
+    ...buildMemberNameMap(members.data?.members),
+    ...Object.fromEntries((cases.data?.cases ?? []).map((item) => [item.id, item.caseName])),
+    ...Object.fromEntries((incidents.data?.incidents ?? []).map((item) => [item.id, item.name])),
+    ...Object.fromEntries(runOptions.map((run) => [run.id, run.objective ?? run.id]))
+  };
   if (!caseId) return <ScopeGate required="case" />;
+
+  const canConfirm = (record: InvestigationRecord) =>
+    tab === "findings" && record.status === "draft" && Boolean(record.observationIds?.length) && can("finding:update");
 
   function openEditor(record: InvestigationRecord) {
     setEditing(record);
@@ -57,7 +81,7 @@ export default function InvestigationPage() {
         <div className="absolute inset-y-0 right-0 w-56 bg-[linear-gradient(135deg,transparent_20%,var(--color-primary-soft)_20%,var(--color-primary-soft)_22%,transparent_22%)] opacity-60" />
         <div className="relative flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--color-primary)]">Provenance ledger</p>
+            <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[var(--color-primary)]">Provenance ledger</p>
             <h2 className="mt-1 text-xl font-semibold">Investigation</h2>
             <p className="text-sm text-[var(--color-text-muted)]">Review the agent trail from source evidence to human-confirmed findings.</p>
           </div>
@@ -79,7 +103,7 @@ export default function InvestigationPage() {
         </select>
       </div>
 
-      {records.isLoading ? <p className="py-12 text-center text-sm text-[var(--color-text-muted)]">Loading investigation records…</p> : null}
+      {records.isLoading ? <Spinner label="Loading investigation records…" /> : null}
       {records.error ? <div className="rounded border border-[var(--color-danger)] bg-[var(--color-danger-soft)] p-4 text-sm text-[var(--color-danger)]">{records.error.message}</div> : null}
       {!records.isLoading && !records.error && !records.data?.items.length ? (
         <div className="rounded border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-10 text-center">
@@ -95,19 +119,21 @@ export default function InvestigationPage() {
           const editable = ["evidence", "observations", "hypotheses"].includes(tab) && can("investigation:write");
           return (
             <article key={record.id} className="grid gap-3 rounded border border-[var(--color-border)] bg-[var(--color-surface)] p-3 md:grid-cols-[10rem_minmax(0,1fr)_auto] md:items-center">
-              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
                 <p>{record.evidenceType ?? record.toolName ?? record.status ?? tab}</p>
+                {tab === "findings" && record.severity ? <div className="mt-1"><StatusBadge value={record.severity} /></div> : null}
                 <p className="mt-1 normal-case tracking-normal">{record.createdAt ? new Date(record.createdAt).toLocaleString() : record.id.slice(0, 8)}</p>
               </div>
               <div className="min-w-0">
                 <h3 className="truncate text-sm font-semibold">{record.title ?? record.objective ?? record.toolName ?? record.id}</h3>
-                <p className="line-clamp-2 text-xs text-[var(--color-text-muted)]">{record.description ?? record.summary ?? record.errorSummary ?? "No narrative supplied."}</p>
+                <p className="line-clamp-2 text-xs text-[var(--color-text-muted)]">{previewText(record.description ?? record.summary ?? record.errorSummary ?? "No narrative supplied.")}</p>
                 {supportCount ? <p className="mt-1 text-[11px] text-[var(--color-primary)]">{supportCount} provenance link{supportCount === 1 ? "" : "s"}</p> : null}
                 {tab === "findings" && supportCount === 0 ? <p className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-warning)]"><AlertTriangle className="h-3 w-3" /> Unsupported — confirmation unavailable</p> : null}
               </div>
               <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => { confirmFinding.reset(); setViewing(record); }}>View</Button>
                 {editable ? <Button size="sm" variant="outline" onClick={() => openEditor(record)}>Edit</Button> : null}
-                {tab === "findings" && record.status === "draft" && supportCount > 0 && can("finding:update") ? (
+                {canConfirm(record) ? (
                   <Button size="sm" onClick={() => confirmFinding.mutate(record)} disabled={confirmFinding.isPending}><CheckCircle2 className="h-4 w-4" /> Confirm finding</Button>
                 ) : null}
               </div>
@@ -115,6 +141,31 @@ export default function InvestigationPage() {
           );
         })}
       </div>
+
+      <Dialog open={Boolean(viewing)} onOpenChange={(open) => { if (!open) setViewing(null); }}>
+        <DialogContent className="flex max-h-[90vh] w-[calc(100%-2rem)] max-w-4xl flex-col">
+          {viewing ? (
+            <>
+              <DialogHeader>
+                <DialogTitle className="break-words pr-6 leading-snug">{viewing.title ?? viewing.objective ?? viewing.toolName ?? viewing.id}</DialogTitle>
+                <DialogDescription>Full record and its supporting trail.</DialogDescription>
+              </DialogHeader>
+              <div className="min-h-0 space-y-4 overflow-y-auto">
+                <NamesContext.Provider value={names}>
+                  <RecordView record={viewing} />
+                  <SupportChain record={viewing} caseId={caseId} />
+                </NamesContext.Provider>
+              </div>
+              {confirmFinding.error ? <p className="text-sm text-[var(--color-danger)]">{confirmFinding.error.message}</p> : null}
+              {canConfirm(viewing) ? (
+                <DialogFooter>
+                  <Button onClick={() => confirmFinding.mutate(viewing)} disabled={confirmFinding.isPending}><CheckCircle2 className="h-4 w-4" /> Confirm finding</Button>
+                </DialogFooter>
+              ) : null}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(editing)} onOpenChange={(open) => { if (!open) setEditing(null); }}>
         <DialogContent>

@@ -36,7 +36,8 @@ RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/src/server/db/migrations ./src/server/db/migrations
 
-RUN mkdir -p /app/data/uploads
+RUN mkdir -p /app/data/uploads && chown -R node:node /app/data
+USER node
 
 VOLUME ["/app/data"]
 EXPOSE 3000

@@ -1,3 +1,5 @@
+import { SeverityBadge } from "@/components/shared/SeverityBadge";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { useMemo, useState } from "react";
 import { useGraph } from "@/hooks/use-graph";
 import { useGraphStore } from "@/stores/graph-store";
@@ -91,13 +93,13 @@ export function NodeInspector() {
               {node.status && (
                 <div>
                   <span className="text-xs text-[var(--color-text-muted)]">Status</span>
-                  <Badge variant="secondary" className="ml-2">{node.status}</Badge>
+                  <span className="ml-2"><StatusBadge value={node.status} /></span>
                 </div>
               )}
               {node.severity && (
                 <div>
                   <span className="text-xs text-[var(--color-text-muted)]">Severity</span>
-                  <Badge variant="secondary" className="ml-2">{node.severity}</Badge>
+                  <span className="ml-2"><SeverityBadge value={node.severity} /></span>
                 </div>
               )}
               {node.owner && (
@@ -153,11 +155,11 @@ export function NodeInspector() {
                           </div>
                           <div className="ml-3 flex shrink-0 flex-col items-end gap-1">
                             {edgeLabel ? (
-                              <Badge variant="secondary" className="max-w-[120px] truncate text-[10px]">
+                              <Badge variant="secondary" className="max-w-[120px] truncate text-[11px]">
                                 {edgeLabel}
                               </Badge>
                             ) : null}
-                            <span className="text-[10px] uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                            <span className="text-[11px] uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
                               {derived ? "Derived" : edgeType}
                             </span>
                           </div>

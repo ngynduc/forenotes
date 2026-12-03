@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/Spinner";
 import { useState } from "react";
 import { DataTable } from "@/components/data-table/DataTable";
 import { EntityModal } from "@/components/entity-modal/EntityModal";
@@ -40,7 +41,7 @@ export default function QueriesPage() {
         )}
       </div>
       {isLoading ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
+        <Spinner />
       ) : (
         <DataTable
           columns={tableDef.columns}

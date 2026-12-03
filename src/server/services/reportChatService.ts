@@ -2,7 +2,7 @@ import type { ReportContext } from "../../shared/reportTypes.js";
 import type { Database } from "../db/types.js";
 import { AppError } from "../errors.js";
 import type { AuthenticatedUser } from "./authService.js";
-import { requirePermission } from "../permissions/permissionService.js";
+import { requireIncidentMembership, requirePermission } from "../permissions/permissionService.js";
 import { streamChat } from "./llmClient.js";
 import { buildReportContext, resolveLlmConfig } from "./reportService.js";
 
@@ -99,14 +99,34 @@ export function executeChatTool(context: ReportContext, name: string, args: Reco
   return { entity, total: matches.length, returned: items.length, truncated: items.length < matches.length, items };
 }
 
+// Rebuilding the full incident context on every message is expensive; reuse it briefly per user and incident.
+const CONTEXT_TTL_MS = 60_000;
+const CONTEXT_CACHE_MAX = 50;
+const contextCache = new Map<string, { at: number; context: ReportContext }>();
+
+async function getChatContext(database: Database, user: AuthenticatedUser, incidentId: string) {
+  const key = `${user.id}:${incidentId}`;
+  const hit = contextCache.get(key);
+  if (hit && Date.now() - hit.at < CONTEXT_TTL_MS) {
+    // Membership/permission are re-checked by the caller path (report:generate); verify access on every message too.
+    await requireIncidentMembership(database, user.id, incidentId);
+    return hit.context;
+  }
+  const context = await buildReportContext(database, user, incidentId, "incident");
+  if (contextCache.size >= CONTEXT_CACHE_MAX) contextCache.delete(contextCache.keys().next().value!);
+  contextCache.set(key, { at: Date.now(), context });
+  return context;
+}
+
 /** Runs the tool-calling loop. `onStart` fires once config and data access are validated, before any event is emitted. */
 export async function runReportChat(
   database: Database, user: AuthenticatedUser, incidentId: string, history: ChatMessage[],
   emit: (event: ChatEvent) => void, signal: AbortSignal, onStart: () => void
 ) {
+  await requirePermission(database, user, "report:generate");
   const config = await resolveLlmConfig(database, user.id);
   if (!config) throw new AppError(400, "LLM is not configured. Add provider settings or set LLM_PROVIDER, LLM_MODEL, and LLM_API_KEY.");
-  const context = await buildReportContext(database, user, incidentId, "incident");
+  const context = await getChatContext(database, user, incidentId);
   const { prompt: customPrompt } = await getReportChatPrompt(database, user);
   const systemPrompt = [BUILT_IN_CHAT_PROMPT, customPrompt && `Additional instructions from the user:\n${customPrompt}`].filter(Boolean).join("\n\n");
   onStart();

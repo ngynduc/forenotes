@@ -1,28 +1,17 @@
+import { TASK_BOARD_COLUMNS } from "@/config/entity-definitions";
 import { Badge } from "@/components/ui/Badge";
+import { SeverityBadge, severityColor } from "@/components/shared/SeverityBadge";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { formatUtcTimestampForTitle } from "@/lib/timezone";
 import type { TaskItem } from "@/lib/api";
 import { cn } from "@/lib/utils";
-
-const PRIORITY_COLORS: Record<string, string> = {
-  critical: "bg-[var(--color-danger)]",
-  high: "bg-[var(--color-danger)]",
-  medium: "bg-[var(--color-warning)]",
-  low: "bg-[var(--color-primary)]",
-};
-
-const PRIORITY_BADGES: Record<string, "default" | "warning" | "danger" | "secondary"> = {
-  critical: "danger",
-  high: "warning",
-  medium: "secondary",
-  low: "default",
-};
 
 interface KanbanCardProps {
   task: TaskItem;
   memberNames: Record<string, string>;
   onClick: () => void;
   onOpenNotes: () => void;
+  onMove: (status: string) => void;
 }
 
 const STATUS_BORDER: Record<string, string> = {
@@ -45,7 +34,7 @@ function compactDescription(description?: string) {
   return description.length > 140 ? `${description.slice(0, 140)}...` : description;
 }
 
-export function KanbanCard({ task, memberNames, onClick, onOpenNotes }: KanbanCardProps) {
+export function KanbanCard({ task, memberNames, onClick, onOpenNotes, onMove }: KanbanCardProps) {
   const assigneeName = getMemberName(memberNames, task.assigneeUserId);
   const ownerName = getMemberName(memberNames, task.ownerUserId);
   const dueAt = task.dueAt;
@@ -68,8 +57,14 @@ export function KanbanCard({ task, memberNames, onClick, onOpenNotes }: KanbanCa
       )}
     >
       <div className="mb-1 flex items-start justify-between gap-2">
-        <span className="text-sm font-medium leading-tight">{task.title}</span>
-        <span className={cn("h-2 w-2 shrink-0 rounded-full", PRIORITY_COLORS[task.priority] ?? "bg-[var(--color-text-soft)]")} />
+        <button
+          type="button"
+          onClick={(event) => { event.stopPropagation(); onClick(); }}
+          className="rounded-sm text-left text-sm font-medium leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+        >
+          {task.title}
+        </button>
+        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: severityColor(task.priority) }} />
       </div>
 
       {description && (
@@ -77,7 +72,7 @@ export function KanbanCard({ task, memberNames, onClick, onOpenNotes }: KanbanCa
       )}
 
       <div className="mb-3 flex flex-wrap gap-2">
-        <Badge variant={PRIORITY_BADGES[task.priority] ?? "secondary"}>{task.priority.replace("_", " ")}</Badge>
+        <SeverityBadge value={task.priority.replace("_", " ")} />
         {dueAt && <Badge variant="outline">Due {formatDate(dueAt)}</Badge>}
       </div>
 
@@ -102,7 +97,7 @@ export function KanbanCard({ task, memberNames, onClick, onOpenNotes }: KanbanCa
 
       <button
         type="button"
-        className="mt-3 rounded border border-[var(--color-border)] px-2 py-1 text-xs font-medium text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)]"
+        className="mt-3 rounded border border-[var(--color-border)] px-2 py-1 text-xs font-medium text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
         onClick={(event) => {
           event.stopPropagation();
           onOpenNotes();
@@ -110,6 +105,18 @@ export function KanbanCard({ task, memberNames, onClick, onOpenNotes }: KanbanCa
       >
         Open Notes
       </button>
+      <select
+        aria-label={`Move task ${task.title} to`}
+        value=""
+        onClick={(event) => event.stopPropagation()}
+        onChange={(event) => { if (event.target.value) onMove(event.target.value); }}
+        className="ml-2 mt-3 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+      >
+        <option value="">Move to…</option>
+        {TASK_BOARD_COLUMNS.filter((column) => column.value !== task.status).map((column) => (
+          <option key={column.value} value={column.value}>{column.label}</option>
+        ))}
+      </select>
     </div>
   );
 }

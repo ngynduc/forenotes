@@ -138,9 +138,9 @@ export async function listInvestigationRuns(
     params.push(filters.incidentId);
     // Uncorrelated IN subqueries: the in-memory demo database cannot resolve outer columns inside EXISTS.
     conditions.push(`(
-      r.id in (select run_id from evidence_records where incident_id = $${params.length})
-      or r.id in (select run_id from observations where incident_id = $${params.length})
-      or r.id in (select run_id from hypotheses where incident_id = $${params.length})
+      r.id in (select run_id from evidence_records where case_id = $1 and incident_id = $${params.length})
+      or r.id in (select run_id from observations where case_id = $1 and incident_id = $${params.length})
+      or r.id in (select run_id from hypotheses where case_id = $1 and incident_id = $${params.length})
     )`);
   }
   params.push(limit, offset);
@@ -316,10 +316,8 @@ export async function listObservations(
   filters: { caseId: string; incidentId?: string; runId?: string; limit?: number; offset?: number }
 ) {
   const listed = await listRecords<ObservationRow, ReturnType<typeof mapObservation>>(database, user, "observations", filters, mapObservation);
-  return { ...listed, items: await Promise.all(listed.items.map(async (item) => ({
-    ...item,
-    evidenceIds: await getLinkIds(database, "observation_evidence", "observation_id", "evidence_id", item.id)
-  }))) };
+  const links = await getLinkIdsByOwner(database, "observation_evidence", "observation_id", "evidence_id", listed.items.map((item) => item.id));
+  return { ...listed, items: listed.items.map((item) => ({ ...item, evidenceIds: links.get(item.id) ?? [] })) };
 }
 
 export async function createHypothesis(
@@ -387,10 +385,8 @@ export async function listHypotheses(
   filters: { caseId: string; incidentId?: string; runId?: string; limit?: number; offset?: number }
 ) {
   const listed = await listRecords<HypothesisRow, ReturnType<typeof mapHypothesis>>(database, user, "hypotheses", filters, mapHypothesis);
-  return { ...listed, items: await Promise.all(listed.items.map(async (item) => ({
-    ...item,
-    observationIds: await getLinkIds(database, "hypothesis_observations", "hypothesis_id", "observation_id", item.id)
-  }))) };
+  const links = await getLinkIdsByOwner(database, "hypothesis_observations", "hypothesis_id", "observation_id", listed.items.map((item) => item.id));
+  return { ...listed, items: listed.items.map((item) => ({ ...item, observationIds: links.get(item.id) ?? [] })) };
 }
 
 export async function createDraftFinding(
@@ -474,10 +470,8 @@ export async function listInvestigationFindings(
      limit $${params.length - 1} offset $${params.length}`,
     params
   );
-  return { items: await Promise.all(result.rows.map(async (row) => ({
-    ...camelizeRow(row),
-    observationIds: await getLinkIds(database, "finding_observations", "finding_id", "observation_id", row.id)
-  }))), limit, offset };
+  const links = await getLinkIdsByOwner(database, "finding_observations", "finding_id", "observation_id", result.rows.map((row) => row.id));
+  return { items: result.rows.map((row) => ({ ...camelizeRow(row), observationIds: links.get(row.id) ?? [] })), limit, offset };
 }
 
 export async function requireRunIncident(database: Database, user: AuthenticatedUser, runId: string, incidentId: string) {
@@ -576,6 +570,28 @@ async function listRecords<Row extends { case_id: string; incident_id: string | 
     params
   );
   return { items: result.rows.map(mapper), limit, offset };
+}
+
+/** One query for all owners instead of one pool connection per row. */
+async function getLinkIdsByOwner(
+  database: Database,
+  table: "observation_evidence" | "hypothesis_observations" | "finding_observations",
+  ownerColumn: string,
+  targetColumn: string,
+  ownerIds: string[]
+) {
+  const byOwner = new Map<string, string[]>();
+  if (ownerIds.length === 0) return byOwner;
+  const result = await database.query<Record<string, string>>(
+    `select ${ownerColumn}, ${targetColumn} from ${table} where ${ownerColumn}=any($1) order by ${targetColumn}`,
+    [ownerIds]
+  );
+  for (const row of result.rows) {
+    const list = byOwner.get(row[ownerColumn]);
+    if (list) list.push(row[targetColumn]);
+    else byOwner.set(row[ownerColumn], [row[targetColumn]]);
+  }
+  return byOwner;
 }
 
 async function getLinkIds(

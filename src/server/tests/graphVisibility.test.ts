@@ -21,8 +21,15 @@ async function setup() {
   const incidentId = incidentResponse.body.incident.id as string;
   const findingId = randomUUID();
   const otherFindingId = randomUUID();
+  const draftFindingId = randomUUID();
+  const eventIds = { [findingId]: randomUUID(), [otherFindingId]: randomUUID() };
+  for (const id of [findingId, otherFindingId, draftFindingId]) {
+    const status = id === draftFindingId ? "draft" : "confirmed";
+    await pool.query("insert into findings (id, incident_id, title, status, owner_user_id, created_by_user_id) values ($1, $2, 'Tagged evidence', $4, $3, $3)", [id, incidentId, userId, status]);
+  }
+  // A confirmed finding is promoted to a timeline event, which is what the graph shows.
   for (const id of [findingId, otherFindingId]) {
-    await pool.query("insert into findings (id, incident_id, title, status, owner_user_id, created_by_user_id) values ($1, $2, 'Tagged evidence', 'draft', $3, $3)", [id, incidentId, userId]);
+    await pool.query("insert into timeline_events (id, incident_id, event_time, title, owner_user_id, created_by_user_id, source_finding_id) values ($1, $2, now(), 'Promoted', $3, $3, $4)", [eventIds[id], incidentId, userId, id]);
   }
   const tagResponse = await request(app).post(`/api/cases/${caseId}/custom-tags`).set("x-user-id", userId).send({ name: "Graph tag", color: "#ff0000" });
   expect(tagResponse.status).toBe(201);
@@ -34,7 +41,7 @@ async function setup() {
   for (const [type, targetId] of [["tag", tagId], ["mitre_tactic", tactic.id], ["finding", otherFindingId]]) {
     await pool.query("insert into incident_entity_links (id, incident_id, source_type, source_id, target_type, target_id, link_type, created_by_user_id) values ($1, $2, 'finding', $3, $4, $5, 'related_to', $6)", [randomUUID(), incidentId, findingId, type, targetId, userId]);
   }
-  return { pool, app, userId, incidentId, findingId, otherFindingId, tagId, techniqueId: technique.id };
+  return { pool, app, userId, incidentId, findingId, otherFindingId, draftFindingId, eventIds, tagId, techniqueId: technique.id };
 }
 
 describe("Relationship graph tag visibility", () => {
@@ -43,14 +50,17 @@ describe("Relationship graph tag visibility", () => {
   afterAll(async () => { await context?.pool.end(); });
 
   it("excludes all tag nodes and their manual/derived edges across graph filters", async () => {
-    const { app, userId, incidentId, findingId, otherFindingId } = context;
-    for (const query of ["mode=overview", "mode=timeline", "mode=investigation", "mode=assets", "mode=tasks", "mode=mitre", "includeDerived=false", "entityTypes=finding,tag,mitre_tactic,mitre_technique"]) {
+    const { app, userId, incidentId, findingId, otherFindingId, draftFindingId, eventIds } = context;
+    for (const query of ["mode=overview", "mode=timeline", "mode=investigation", "mode=assets", "mode=tasks", "mode=mitre", "includeDerived=false", "entityTypes=timeline_event,tag,mitre_tactic,mitre_technique"]) {
       const response = await request(app).get(`/api/incidents/${incidentId}/graph?${query}`).set("x-user-id", userId);
       expect(response.status).toBe(200);
       const graph = response.body as GraphResponse;
       expect(graph.nodes.some(n => ["tag", "mitre_tactic", "mitre_technique"].includes(n.type))).toBe(false);
       expect(graph.edges.some(e => ["has_tag", "maps_to", "belongs_to_tactic", "subtechnique_of"].includes(e.type))).toBe(false);
-      expect(graph.nodes.map(n => n.entityId)).toEqual(expect.arrayContaining([findingId, otherFindingId]));
+      const entityIds = graph.nodes.map(n => n.entityId);
+      expect(graph.nodes.some(n => n.type === "finding")).toBe(false);
+      expect(entityIds).not.toContain(draftFindingId);
+      expect(entityIds).toEqual(expect.arrayContaining([eventIds[findingId], eventIds[otherFindingId]]));
       const ids = new Set(graph.nodes.map(n => n.id));
       expect(graph.edges.every(e => ids.has(e.source) && ids.has(e.target))).toBe(true);
       expect(graph.stats).toMatchObject({ totalNodes: graph.nodes.length, totalEdges: graph.edges.length, mitreTechniques: 0, mitreTactics: 0 });

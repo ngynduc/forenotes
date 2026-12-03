@@ -38,6 +38,11 @@ interface PasswordUserRecord extends UserRecord {
   password_hash: string | null;
 }
 
+let dummyHash: Promise<string> | undefined;
+function getDummyHash() {
+  return (dummyHash ??= hashPassword("forenotes-dummy-password"));
+}
+
 export async function hashPassword(password: string) {
   return argon2.hash(password, { type: argon2.argon2id });
 }
@@ -62,17 +67,14 @@ export async function loginWithPassword(database: Database, input: { username: s
     [username]
   );
 
-  if (result.rowCount === 0) {
+  // Verify against a dummy hash for unknown users so response time does not reveal valid usernames.
+  const record = result.rows[0];
+  const passwordOk = await verifyPassword(record?.password_hash ?? (await getDummyHash()), input.password);
+  if (!record || !record.password_hash || !passwordOk) {
     throw new AppError(401, "Invalid username or password.");
   }
-
-  const record = result.rows[0];
   if (record.status !== "active") {
     throw new AppError(403, "Your account is disabled.");
-  }
-
-  if (!record.password_hash || !(await verifyPassword(record.password_hash, input.password))) {
-    throw new AppError(401, "Invalid username or password.");
   }
 
   await database.query("delete from sessions where expires_at <= now()");
@@ -249,6 +251,7 @@ export async function changeOwnPassword(
       [user.id, passwordHash]
     );
     await client.query("delete from sessions where user_id = $1", [user.id]);
+    await client.query("update mcp_access_tokens set revoked_at = now() where user_id = $1 and revoked_at is null", [user.id]);
     publishUserStateEvent({ userId: user.id, type: "session.ended" });
   });
 }
@@ -274,6 +277,7 @@ export async function resetUserPassword(
       [targetUserId, await hashPassword(input.newPassword)]
     );
     await client.query("delete from sessions where user_id = $1", [targetUserId]);
+    await client.query("update mcp_access_tokens set revoked_at = now() where user_id = $1 and revoked_at is null", [targetUserId]);
     publishUserStateEvent({ userId: targetUserId, type: "session.ended" });
   });
 }
