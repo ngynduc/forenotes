@@ -18,7 +18,20 @@ dispatch can republish a specific release tag that is already contained in
 
 ## Release a version
 
-Prepare and validate the release branch first. Review the release notes and confirm the Docker Hub repository is available to the publishing token. For `0.2.6`, see [release notes](./releases/0.2.6.md) and [regression checks](./releases/0.2.6-validation.md).
+The tagged commit is what users download, so every version pin must already name
+the new release **before** tagging. In the release commit, set the version in:
+
+| File | What to change |
+| --- | --- |
+| `package.json`, `package-lock.json` | `version` |
+| `install.sh` | `FORENOTES_VERSION`, and `COMPOSE_SHA256` (`sha256sum docker-compose.prod.yml`) |
+| `docker-compose.prod.yml` | default image tag |
+| `.env.production.example` | `FORENOTES_IMAGE` |
+| `docs/INSTALL_PRODUCTION.md` | `RELEASE_TAG` |
+| `README.md` | `docker pull` example |
+| `docs/releases/<version>.md` | release notes |
+
+`npm test` fails when these disagree (`scripts/install.test.ts`).
 
 Push the release branch for review, using the chosen version without the `v` prefix:
 
@@ -53,12 +66,17 @@ SHA tags:
 ngynduc/forenotes:<release-tag>
 ```
 
-Keep shipping defaults pinned to the last published version while preparing a
-release. Wait for the image publishing job to succeed and verify the full
-version tag can be pulled before promoting the pins in `install.sh`,
-`.env.production.example`, and `docker-compose.prod.yml` to `main`. A manual
-dispatch requires a `vMAJOR.MINOR.PATCH` tag and republishes the matching full
-version, minor, major, and SHA tags.
+Between the merge and the end of the publishing job, `main` names an image that
+is not yet on Docker Hub. Do not announce the release until
+`docker pull ngynduc/forenotes:<release-tag>` succeeds. If publishing fails,
+republish with a manual workflow dispatch.
+
+After the image is public, update the documentation site (`feat/landing-page`
+branch): the version in `start/quickstart.md`, `operations/production-install.md`
+and `operations/upgrade.md`, and a section in `reference/releases.md`.
+
+A manual dispatch requires a `vMAJOR.MINOR.PATCH` tag and republishes the
+matching full version, minor, major, and SHA tags.
 
 Production installations should use the full semver tag or SHA tag for deliberate upgrades:
 

@@ -71,6 +71,25 @@ describe("production installer", () => {
     expect(commands).toContain(" up -d\n");
   });
 
+  // v0.2.6 was tagged with every default still on 0.2.5; tag CI now rejects that.
+  it("pins every shipped default to the package version", () => {
+    const read = (file: string) => readFileSync(path.join(repository, file), "utf8");
+    const { version } = JSON.parse(read("package.json"));
+    expect(read("install.sh")).toContain(`FORENOTES_VERSION="${version}"`);
+    expect(read(".env.production.example")).toContain(`FORENOTES_IMAGE=ngynduc/forenotes:${version}\n`);
+    expect(read("docker-compose.prod.yml")).toContain(`ngynduc/forenotes:${version}}`);
+    expect(read("README.md")).toContain(`ngynduc/forenotes:${version}\n`);
+    expect(read("docs/INSTALL_PRODUCTION.md")).toContain(`RELEASE_TAG=v${version}\n`);
+    runInstaller();
+    expect(environmentFile()).toContain(`FORENOTES_IMAGE=ngynduc/forenotes:${version}\n`);
+  });
+
+  it("tells an existing install that rerunning does not upgrade it", () => {
+    writeFileSync(path.join(installDirectory, ".env.production"), "FORENOTES_IMAGE=ngynduc/forenotes:0.2.6\n");
+    expect(runInstaller()).toContain("stays on ngynduc/forenotes:0.2.6");
+    expect(environmentFile()).toBe("FORENOTES_IMAGE=ngynduc/forenotes:0.2.6\n");
+  });
+
   it("uses image overrides for new installations", () => {
     runInstaller({ FORENOTES_IMAGE: "example/app:test" });
     expect(environmentFile()).toContain("FORENOTES_IMAGE=example/app:test");

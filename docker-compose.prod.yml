@@ -15,7 +15,7 @@ services:
       retries: 10
 
   app:
-    image: ${FORENOTES_IMAGE:-ngynduc/forenotes:0.2.5}
+    image: ${FORENOTES_IMAGE:-ngynduc/forenotes:0.2.7}
     depends_on:
       postgres:
         condition: service_healthy

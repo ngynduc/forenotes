@@ -2,9 +2,9 @@
 
 set -Eeuo pipefail
 
-readonly FORENOTES_VERSION="0.2.6"
+readonly FORENOTES_VERSION="0.2.7"
 # Must match docker-compose.prod.yml at the release tag (checked by scripts/install.test.ts); update on every release.
-readonly COMPOSE_SHA256="39e85ceec070ccf5e24508f9d27e11140b4528b832a0791029d007c08c0ae651"
+readonly COMPOSE_SHA256="409c02315f3d35e249e45b4a84f1f014b677dd0759e7ba42e83958ee9cdf8844"
 # Fetch the compose file from the release tag that matches the pinned image, not mutable main.
 readonly RAW_BASE_URL="${FORENOTES_RAW_BASE_URL:-https://raw.githubusercontent.com/ngynduc/forenotes/v$FORENOTES_VERSION}"
 readonly DEFAULT_INSTALL_DIR="${FORENOTES_INSTALL_DIR:-$PWD/forenotes-prod}"
@@ -124,6 +124,11 @@ EOF
   chmod 600 "$ENV_FILE" "$PASSWORD_FILE"
 else
   echo "Keeping existing $ENV_FILE"
+  current_image="$(sed -n 's/^FORENOTES_IMAGE=//p' "$ENV_FILE" | tail -n1)"
+  if [[ "$current_image" != "ngynduc/forenotes:$FORENOTES_VERSION" ]]; then
+    echo "Note: this install stays on ${current_image:-the Compose default image}. To upgrade, back up, then set"
+    echo "FORENOTES_IMAGE=ngynduc/forenotes:$FORENOTES_VERSION in $ENV_FILE and rerun."
+  fi
   if [[ "$SECURE_COOKIES_FLAG" == "true" ]]; then
     if grep -q '^SECURE_SESSION_COOKIES=' "$ENV_FILE"; then
       sed -i 's/^SECURE_SESSION_COOKIES=.*/SECURE_SESSION_COOKIES=true/' "$ENV_FILE"

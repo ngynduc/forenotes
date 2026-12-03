@@ -21,12 +21,15 @@ The production install runs:
 On a fresh Docker host, the installer downloads the production Compose file, generates the database/app/admin secrets, starts the stack, waits for `/api/health`, and prints the first-login password:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ngynduc/forenotes/main/install.sh | bash
+RELEASE_TAG=v0.2.7
+curl -fsSL "https://raw.githubusercontent.com/ngynduc/forenotes/$RELEASE_TAG/install.sh" | bash
 ```
+
+The installer is pinned to its own release: it downloads that tag's Compose file, verifies its checksum, and installs the matching image. The admin password is printed **once** and the temporary password file is deleted, so copy it before closing the terminal.
 
 It creates `forenotes-prod/` in the current directory. Use `--dir /opt/forenotes --port 8080` to customize the location and port. Existing `.env.production` files are preserved, so rerunning the command does not rotate credentials.
 
-The installer defaults to `SECURE_SESSION_COOKIES=true`. For a plain-HTTP local install, pass `--insecure-cookies`. When rerunning the installer against an existing directory, `--secure-cookies` updates the persisted environment file safely.
+The installer defaults to `SECURE_SESSION_COOKIES=true`, which needs HTTPS (or `localhost`). If you open the app over plain HTTP such as `http://<server-ip>:3000`, pass `--insecure-cookies` (`... | bash -s -- --insecure-cookies`), otherwise sign-in will not stick. When rerunning the installer against an existing directory, `--secure-cookies` updates the persisted environment file safely.
 
 For audited or pinned deployments, continue with the manual install below and set `FORENOTES_IMAGE` to a versioned image tag.
 
@@ -43,10 +46,10 @@ Storage: 20 GB minimum
 Pin the image to a published release:
 
 ```dotenv
-FORENOTES_IMAGE=ngynduc/forenotes:<release-tag>
+FORENOTES_IMAGE=ngynduc/forenotes:0.2.7
 ```
 
-Replace `<release-tag>` with an available full version tag. Since this release the app calls the LLM provider directly; the separate `forenotes-report-llm` image is no longer used.
+Image tags have no `v` prefix; Git tags do. Since this release the app calls the LLM provider directly; the separate `forenotes-report-llm` image is no longer used.
 
 ## Clean Folder Install
 
@@ -60,8 +63,9 @@ cd forenotes-prod
 Download the production Compose and environment template:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/ngynduc/forenotes/main/docker-compose.prod.yml
-curl -fsSLO https://raw.githubusercontent.com/ngynduc/forenotes/main/.env.production.example
+RELEASE_TAG=v0.2.7
+curl -fsSLO "https://raw.githubusercontent.com/ngynduc/forenotes/$RELEASE_TAG/docker-compose.prod.yml"
+curl -fsSLO "https://raw.githubusercontent.com/ngynduc/forenotes/$RELEASE_TAG/.env.production.example"
 cp .env.production.example .env.production
 ```
 
@@ -227,22 +231,33 @@ docker compose -f docker-compose.prod.yml --env-file .env.production down -v
 
 ## Upgrade
 
-Back up the database before upgrading.
+Rerunning `install.sh` keeps your `.env.production`, including the image pin, so it does **not** upgrade by itself.
 
-Pin the next version in `.env.production`:
+1. Take a [backup](#backup-and-restore). Migrations are not reversible.
+2. In the install directory, replace the Compose file with the target release's:
 
-```dotenv
-FORENOTES_IMAGE=ngynduc/forenotes:<release-tag>
-```
+   ```bash
+   RELEASE_TAG=v0.2.7
+   curl -fsSLO "https://raw.githubusercontent.com/ngynduc/forenotes/$RELEASE_TAG/docker-compose.prod.yml"
+   ```
 
-Pull and recreate the app:
+3. Set the image in `.env.production`:
 
-```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production pull app
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d app
-```
+   ```dotenv
+   FORENOTES_IMAGE=ngynduc/forenotes:0.2.7
+   ```
 
-The app runs migrations before it starts. Keep the install directory and Compose project name unchanged so existing volumes are reused.
+4. Pull, recreate, and check:
+
+   ```bash
+   docker compose -f docker-compose.prod.yml --env-file .env.production pull app
+   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --remove-orphans app
+   docker compose -f docker-compose.prod.yml --env-file .env.production ps
+   ```
+
+Keep the install directory and Compose project name unchanged so existing volumes are reused. Read the target [release notes](./releases/0.2.7.md) first.
+
+Behind a reverse proxy, set `TRUST_PROXY=1` (the number of proxy hops) so login throttling sees client addresses.
 
 ## PostgreSQL Configuration
 
