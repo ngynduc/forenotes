@@ -14,10 +14,10 @@ Production Compose runs two services: the Forenotes application and PostgreSQL. 
 
 ## Choose a release
 
-Use matching artifacts from a published release. `<release-tag>` is a Git tag, such as `v0.2.5`; `<image-tag>` is a Docker tag, such as `0.2.5`. Replace placeholders without angle brackets.
+Use matching artifacts from one release. Git tags have a `v` prefix (`v0.2.7`); Docker tags do not (`0.2.7`).
 
 ```bash
-RELEASE_TAG='<release-tag>'
+RELEASE_TAG=v0.2.7
 RELEASE_BASE="https://raw.githubusercontent.com/ngynduc/forenotes/$RELEASE_TAG"
 ```
 
@@ -27,19 +27,18 @@ The installer creates a deployment directory, generates secrets, starts the serv
 
 ```bash
 curl -fsSLo install.sh "$RELEASE_BASE/install.sh"
-FORENOTES_RAW_BASE_URL="$RELEASE_BASE" bash install.sh
+bash install.sh
 ```
 
-The URL override makes the installer download Compose from the same Git tag. Without it, the installer downloads Compose from `main`.
+The script downloads the Compose file from its own release tag and verifies its checksum. The password is printed once and the temporary file deleted.
 
-For an HTTPS host, choose the install directory and enable secure cookies:
+Choose the install directory and port if needed. Secure cookies are on by default:
 
 ```bash
-FORENOTES_RAW_BASE_URL="$RELEASE_BASE" bash install.sh \
-  --dir /opt/forenotes --port 8080 --secure-cookies
+bash install.sh --dir /opt/forenotes --port 8080
 ```
 
-The installer permits HTTP cookies by default for local evaluation. Rerunning it preserves existing credentials and app image pins. Use the [upgrade guide](/docs/operations/upgrade/) to change an existing deployment's version.
+For plain-HTTP evaluation pass `--insecure-cookies`; without it, sign-in over `http://<server-ip>` does not stick. Rerunning it preserves existing credentials and app image pins. Use the [upgrade guide](/docs/operations/upgrade/) to change an existing deployment's version.
 
 ## Manual install
 
@@ -59,7 +58,7 @@ Run the secret-generation command separately for each password or key. Edit `.en
 
 ```dotenv
 NODE_ENV=production
-FORENOTES_IMAGE=ngynduc/forenotes:<image-tag>
+FORENOTES_IMAGE=ngynduc/forenotes:0.2.7
 APP_HOST=0.0.0.0
 APP_PORT=3000
 FORENOTES_HOST_PORT=3000

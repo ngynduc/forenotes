@@ -11,39 +11,35 @@ This path is for a new operator installing the published Forenotes image on a Li
 
 You need Docker, the Compose v2 plugin, `curl`, `openssl`, and an unused host port. A practical starting point is 2 CPU cores, 4 GB RAM, and 20 GB free storage.
 
-For a network-accessible deployment, prepare an HTTPS reverse proxy. The installer defaults to HTTP-friendly session cookies unless you pass `--secure-cookies`.
+For a network-accessible deployment, prepare an HTTPS reverse proxy. The installer defaults to secure session cookies, which need HTTPS (or `localhost`).
 
 ## Install a chosen release
 
-Replace `<release-tag>` with a published Git tag, such as `v0.2.5`, without angle brackets.
-
 ```bash
-RELEASE_TAG='<release-tag>'
-RELEASE_BASE="https://raw.githubusercontent.com/ngynduc/forenotes/$RELEASE_TAG"
-curl -fsSLo install.sh "$RELEASE_BASE/install.sh"
-FORENOTES_RAW_BASE_URL="$RELEASE_BASE" bash install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/ngynduc/forenotes/v0.2.7/install.sh
+bash install.sh
 ```
 
-The URL override pins the downloaded Compose file to the same release. The installer creates `forenotes-prod/`, generates secrets, starts PostgreSQL and Forenotes, waits for application health, and prints the first administrator password.
+The script is pinned to 0.2.7: it downloads that tag's Compose file, verifies its checksum, and installs the matching image. The installer creates `forenotes-prod/`, generates secrets, starts PostgreSQL and Forenotes, waits for application health, and prints the first administrator password **once**, then deletes the temporary password file. Copy it.
 
 For a different directory or host port:
 
 ```bash
-FORENOTES_RAW_BASE_URL="$RELEASE_BASE" bash install.sh --dir /opt/forenotes --port 8080
+bash install.sh --dir /opt/forenotes --port 8080
 ```
 
-For a host already served through HTTPS:
+If you will open the app over plain HTTP, such as `http://<server-ip>:3000`, turn secure cookies off or sign-in will not stick:
 
 ```bash
-FORENOTES_RAW_BASE_URL="$RELEASE_BASE" bash install.sh --dir /opt/forenotes --secure-cookies
+bash install.sh --insecure-cookies
 ```
 
 ## Check the image pins
 
-The installer preserves an existing environment file and app image pin. For a fresh installation, verify the Docker tag matches the selected release. Docker tags omit the Git tag's `v` prefix:
+The installer preserves an existing environment file and app image pin. For a fresh installation, verify the image tag. Docker tags omit the Git tag's `v` prefix:
 
 ```dotenv
-FORENOTES_IMAGE=ngynduc/forenotes:<image-tag>
+FORENOTES_IMAGE=ngynduc/forenotes:0.2.7
 ```
 
 For an existing installation, follow [Upgrade Forenotes](/docs/operations/upgrade/) to update Compose and the image pin together.
@@ -63,7 +59,7 @@ Use your configured directory and host port when they differ. Expect `postgres` 
 
 ## Complete first login
 
-Open the application, sign in as `admin` with the generated password stored in `.bootstrap-admin-password`, and set a permanent password when prompted.
+Open the application, sign in as `admin` with the password the installer printed, and set a permanent password when prompted.
 
 Before inviting users:
 

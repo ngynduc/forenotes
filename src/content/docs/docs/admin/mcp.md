@@ -146,3 +146,7 @@ Corrections to evidence, observations, and hypotheses preserve complete before/a
 | Retry conflict | The idempotency key was previously used with different input. |
 
 Tool errors set `isError` and return `error.code`, `error.message`, and `error.details` in structured content. Codes include `validation`, `authentication`, `permission`, `not_found`, `conflict`, and `internal`.
+
+## How agent notes are displayed
+
+From 0.2.7 the server sends writing rules as MCP `instructions`: Markdown with the conclusion first, labelled sections (`Uncertainty:`, `Method:`), structured data as JSON starting on its own line, defanged indicators, and `severity` of `critical`, `high`, `medium`, or `low`. These are guidance, not validation. Links and images in agent text are not rendered.

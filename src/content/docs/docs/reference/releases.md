@@ -5,6 +5,75 @@ description: Review release changes and migration requirements before upgrading 
 
 Use the [upgrade guide](/docs/operations/upgrade/) to deploy a chosen published version. Git tags use the `v` prefix; Docker image tags use the version without it.
 
+## 0.2.7
+
+### Upgrade notes — read first
+
+- **The graph shows timeline events only.** Confirming a finding now creates one
+  linked primary timeline event with the finding's ATT&CK and custom tags.
+- Migration `016` creates those events for findings that are `confirmed` at
+  upgrade time. Findings already moved to `resolved` are not backfilled; set one
+  to `confirmed` to add it.
+- An event's time is the confirmation time (for backfilled findings, their last
+  update). Edit it to the time the activity happened.
+- Rerunning `install.sh` does not upgrade an existing install. Follow
+  [Upgrade](/docs/operations/upgrade/) and replace the Compose file.
+- Migrations `014` to `016` are not reversible; back up the database and
+  `/app/data` first.
+
+### Upgrading from 0.2.6
+
+| Step | Required |
+| --- | --- |
+| 1. Back up PostgreSQL, `/app/data`, and `.env.production` | Yes |
+| 2. Replace `docker-compose.prod.yml` with the `v0.2.7` file | Yes |
+| 3. Set `FORENOTES_IMAGE=ngynduc/forenotes:0.2.7` | Yes |
+| 4. `pull app`, then `up -d --remove-orphans app` | Yes |
+| 5. Check the new timeline events and correct their event times | Recommended |
+| 6. Set `TRUST_PROXY=1` | If behind one reverse proxy |
+
+Commands are in [Upgrade](/docs/operations/upgrade/). Your cookie setting,
+secrets, and data volumes are kept.
+
+### Investigation and MCP
+
+- Agent records have a detail view: full text, JSON embedded in notes laid out as
+  fields and tables, the supporting observations and evidence, names instead of
+  IDs, and **Confirm finding** in place. Agent links and images are not rendered.
+- The MCP server sends writing instructions, and text, severity, and confidence
+  fields describe the expected format. Values are not enforced.
+
+### Reports
+
+- Report templates keep `<header>`, `aria-hidden`, static SVG, and the doctype.
+- Cover metadata is capitalised and the generated time is readable.
+
+### Stability
+
+- Write requests answer only after the database commit. Previously a follow-up
+  request could read stale data (for example, signing in right after a password
+  change failed), and a failed commit was still reported as success.
+
+### Security and performance
+
+- LLM endpoint SSRF guard with pinned connections; redirects are not followed.
+- Image uploads are checked by signature and authenticated before the body is read.
+- A Content-Security-Policy header is sent.
+- Changing or resetting a password revokes that user's MCP tokens; issue new ones.
+- Optional `TRUST_PROXY` for deployments behind a reverse proxy.
+- Batched timeline queries, new indexes, and best-effort `pg_trgm` search indexes.
+- UI: consistent severity and status badges, error states, accessibility and
+  dark-mode fixes.
+
+### Installer
+
+- Defaults match the release being installed; earlier tags shipped the previous
+  version's image.
+- Secure session cookies are the default. Use `--insecure-cookies` for plain HTTP.
+- The Compose file comes from the release tag and its checksum is verified.
+- The temporary admin password is printed once and its file deleted.
+- Demo Compose binds to `127.0.0.1` only.
+
 ## 0.2.6
 
 Forenotes 0.2.6 ships a single `ngynduc/forenotes:0.2.6` image.
