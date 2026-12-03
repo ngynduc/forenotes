@@ -7,7 +7,7 @@ import type { Database } from "./db/types.js";
 import { pool } from "./db/pool.js";
 import { isAppError } from "./errors.js";
 import { createRoutes } from "./routes/index.js";
-import { createRequestScopedDatabase, runRequestTransaction } from "./db/transaction.js";
+import { commitBeforeResponding, createRequestScopedDatabase, runRequestTransaction } from "./db/transaction.js";
 import { env } from "./env.js";
 import { createMcpHttpHandler, type McpHttpConfig } from "./mcp/mcpHttpHandler.js";
 import { createAccessLogger, type AccessLogWriter } from "./middleware/accessLog.js";
@@ -94,18 +94,7 @@ export function createApp(
       return;
     }
     try {
-      await runRequestTransaction(database, next, (commit, rollback) => {
-        let settled = false;
-        const complete = (shouldCommit: boolean) => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          void (shouldCommit ? commit() : rollback());
-        };
-        response.once("finish", () => complete(response.statusCode < 400));
-        response.once("close", () => complete(false));
-      });
+      await runRequestTransaction(database, next, (commit, rollback) => commitBeforeResponding(response, commit, rollback));
     } catch (error) {
       next(error);
     }

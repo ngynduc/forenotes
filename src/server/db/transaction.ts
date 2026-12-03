@@ -1,3 +1,4 @@
+import type { ServerResponse } from "node:http";
 import type { Database, DatabaseClient } from "./types.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 
@@ -62,6 +63,34 @@ export async function runRequestTransaction(
     onComplete(() => finish(true), () => finish(false));
     next();
   });
+}
+
+/**
+ * Settles the request transaction before the response leaves, so a client never sees a success
+ * that is not yet visible (or never committed). Writes must answer through end(), not stream.
+ */
+export function commitBeforeResponding(response: ServerResponse, commit: () => Promise<void>, rollback: () => Promise<void>) {
+  let settled: Promise<void> | undefined;
+  const settle = (shouldCommit: boolean) => (settled ??= shouldCommit ? commit() : rollback());
+  const end = response.end.bind(response) as (...args: unknown[]) => ServerResponse;
+  response.end = ((...args: unknown[]) => {
+    settle(response.statusCode < 400).then(
+      () => end(...args),
+      (error: unknown) => {
+        process.stderr.write(`${JSON.stringify({ timestamp: new Date().toISOString(), event: "transaction_failed", message: error instanceof Error ? error.message : String(error) })}\n`);
+        const body = JSON.stringify({ error: "The change could not be saved.", details: null });
+        response.statusCode = 500;
+        response.removeHeader("Set-Cookie");
+        response.removeHeader("ETag");
+        response.setHeader("Content-Type", "application/json; charset=utf-8");
+        response.setHeader("Content-Length", Buffer.byteLength(body));
+        end(body);
+      }
+    );
+    return response;
+  }) as ServerResponse["end"];
+  // The client left before an answer was produced.
+  response.once("close", () => void settle(false).catch(() => undefined));
 }
 
 export async function withTransaction<T>(database: Database, work: (client: DatabaseClient) => Promise<T>) {
