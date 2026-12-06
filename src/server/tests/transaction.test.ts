@@ -1,6 +1,6 @@
 import type { PoolClient, QueryResult } from "pg";
 import { describe, expect, it, vi } from "vitest";
-import { afterTransactionCommit, afterTransactionRollback, runRequestTransaction, withTransaction } from "../db/transaction.js";
+import { afterTransactionCommit, afterTransactionRollback, createRequestScopedDatabase, runRequestTransaction, withTransaction } from "../db/transaction.js";
 
 function fixture() {
   const query = vi.fn(async (sql: string): Promise<QueryResult> => {
@@ -107,5 +107,26 @@ describe("nested transactions", () => {
     expect(reconnect).not.toHaveBeenCalled();
     expect(release).toHaveBeenCalledTimes(1);
     expect(committed).not.toHaveBeenCalled();
+  });
+});
+
+describe("request transaction settled early", () => {
+  it("refuses queries once the transaction was rolled back and its client released", async () => {
+    const { database, query, release } = fixture();
+    const scoped = createRequestScopedDatabase(database);
+    let rollback: () => Promise<void> = async () => undefined;
+    let handler: Promise<unknown> = Promise.resolve();
+    await runRequestTransaction(database, () => {
+      handler = (async () => {
+        await scoped.query("insert before disconnect");
+        // The client disconnects: the request is rolled back and the connection returns to the pool.
+        await rollback();
+        await scoped.query("insert after disconnect");
+      })();
+    }, (_commit, rollbackRequest) => { rollback = rollbackRequest; });
+
+    await expect(handler).rejects.toThrow("Request transaction already settled");
+    expect(query.mock.calls.map(([sql]) => sql)).toEqual(["begin", "insert before disconnect", "rollback"]);
+    expect(release).toHaveBeenCalledTimes(1);
   });
 });

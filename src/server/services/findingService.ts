@@ -138,15 +138,20 @@ async function promoteFindingToTimeline(database: Database, user: AuthenticatedU
   if (existing.rowCount) return;
 
   const eventId = randomUUID();
-  await database.query(
+  // A concurrent confirmation may have promoted the finding since the check above; the unique index on
+  // source_finding_id then skips this insert instead of failing the request.
+  const inserted = await database.query(
     `
       insert into timeline_events (
         id, incident_id, event_time, title, description, source, owner_user_id, created_by_user_id,
         event_role, source_finding_id
       ) values ($1, $2, now(), $3, $4, 'Confirmed finding', $5, $6, 'primary', $7)
+      on conflict do nothing
+      returning id
     `,
     [eventId, finding.incident_id, finding.title, finding.description ?? null, finding.owner_user_id, user.id, finding.id]
   );
+  if (!inserted.rowCount) return;
   await database.query(
     `
       insert into timeline_event_attack_tags (timeline_event_id, incident_id, attack_tag_id)
@@ -175,6 +180,8 @@ async function promoteFindingToTimeline(database: Database, user: AuthenticatedU
 
 export async function createFinding(database: Database, user: AuthenticatedUser, input: CreateFindingInput) {
   await requirePermission(database, user, "finding:create");
+  // Confirming promotes the finding to a timeline event, so it needs the right to create one.
+  if (input.status === "confirmed") await requirePermission(database, user, "timeline:create");
   await requireIncidentMembership(database, user.id, input.incidentId);
 
   const ownerUserId = input.ownerUserId ?? user.id;
@@ -263,6 +270,10 @@ export async function updateFinding(
   const existing = await database.query("select * from findings where id = $1 and incident_id = $2", [findingId, incidentId]);
   if (existing.rowCount === 0) {
     throw new AppError(404, "Finding not found");
+  }
+  if (input.status === "confirmed" && existing.rows[0].status !== "confirmed") {
+    // Confirming promotes the finding to a timeline event, so it needs the right to create one.
+    await requirePermission(database, user, "timeline:create");
   }
 
   const next = {

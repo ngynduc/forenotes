@@ -19,6 +19,9 @@ const clientDistDir = path.resolve(currentDir, "../client");
 
 const UPLOAD_ROUTE = /^\/api\/incidents\/([^/]+)\/(?:report-images|tasks\/[^/]+\/notes\/images)\/?$/;
 const LONG_READ_ONLY_ROUTE = /\/(reports\/(chat|generate)|llm-settings\/test)$/;
+// Anonymous and slow (argon2): a transaction would let a burst of logins hold every pool connection.
+// Its writes autocommit one by one, so they are still visible before the response leaves.
+const NO_TRANSACTION_ROUTE = /^\/api\/auth\/login\/?$/;
 
 export function createApp(
   database: Database = pool,
@@ -89,7 +92,7 @@ export function createApp(
   const requestDatabase = createRequestScopedDatabase(database);
   app.use(async (request, response, next) => {
     // These routes are read-only and wait on the LLM for minutes; a transaction would pin a pool connection meanwhile.
-    if (["GET", "HEAD", "OPTIONS"].includes(request.method) || LONG_READ_ONLY_ROUTE.test(request.path)) {
+    if (["GET", "HEAD", "OPTIONS"].includes(request.method) || LONG_READ_ONLY_ROUTE.test(request.path) || NO_TRANSACTION_ROUTE.test(request.path)) {
       next();
       return;
     }

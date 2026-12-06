@@ -37,13 +37,10 @@ export function createAuthRoutes(database: Database) {
       const payload = loginSchema.parse(request.body);
       const rateLimitKeys = loginRateLimitKeys(request.ip, payload.username);
       rateLimitKeys.forEach(checkLoginRateLimit);
-      let session: Awaited<ReturnType<typeof loginWithPassword>>;
-      try {
-        session = await loginWithPassword(database, payload);
-      } catch (error) {
-        rateLimitKeys.forEach(recordFailedLogin);
-        throw error;
-      }
+      // Count the attempt as failed before awaiting, so parallel requests cannot all pass the check above
+      // while the first ones are still verifying the password.
+      rateLimitKeys.forEach(recordFailedLogin);
+      const session = await loginWithPassword(database, payload);
       rateLimitKeys.forEach(clearFailedLogin);
       setSessionCookie(response, session.sessionId, session.expiresAt);
       response.json({ user: session.user });

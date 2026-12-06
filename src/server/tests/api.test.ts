@@ -2206,6 +2206,31 @@ describe("Forenotes API", () => {
     expect(await promotedCount(confirmedId)).toBe(1);
   });
 
+  it("requires timeline:create to confirm a finding, and promotes it once when confirmed in parallel", async () => {
+    const caseId = (await request(app).post("/api/cases").set("x-user-id", commanderId)
+      .send({ caseName: "Confirm Rights Case", status: "open" })).body.case.id as string;
+    await addCaseMember(pool, caseId, analystId, commanderId);
+    const incidentId = (await request(app).post(`/api/cases/${caseId}/incidents`).set("x-user-id", commanderId)
+      .send({ name: "Confirm Rights Incident", status: "open" })).body.incident.id as string;
+    await addIncidentMember(pool, incidentId, analystId, commanderId);
+    const findingId = (await request(app).post(`/api/incidents/${incidentId}/findings`).set("x-user-id", analystId)
+      .send({ title: "Needs rights", status: "draft" })).body.finding.id as string;
+    const confirm = (userId: string) =>
+      request(app).patch(`/api/incidents/${incidentId}/findings/${findingId}`).set("x-user-id", userId).send({ status: "confirmed" });
+
+    await pool.query("delete from role_permissions where role = 'analyst' and permission_key = 'timeline:create'");
+    expect((await confirm(analystId)).status).toBe(403);
+    expect((await request(app).post(`/api/incidents/${incidentId}/findings`).set("x-user-id", analystId)
+      .send({ title: "Born confirmed", status: "confirmed" })).status).toBe(403);
+    const status = (await pool.query("select status from findings where id = $1", [findingId])) as { rows: Array<{ status: string }> };
+    expect(status.rows[0].status).toBe("draft");
+
+    const results = await Promise.all([confirm(commanderId), confirm(commanderId)]);
+    expect(results.map((result) => result.status)).toEqual([200, 200]);
+    const events = (await pool.query("select count(*) as n from timeline_events where source_finding_id = $1", [findingId])) as { rows: Array<{ n: string }> };
+    expect(Number(events.rows[0].n)).toBe(1);
+  });
+
   it("backfills timeline events for findings confirmed before promotion existed, once", async () => {
     const caseId = (await request(app).post("/api/cases").set("x-user-id", commanderId)
       .send({ caseName: "Backfill Case", status: "open" })).body.case.id as string;

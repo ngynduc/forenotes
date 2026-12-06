@@ -4,6 +4,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 interface TransactionState {
   client: DatabaseClient;
+  /** Set once the transaction is settled and its client released; later queries must not reach the pool client. */
+  closed?: boolean;
   afterCommit: Array<() => void>;
   afterRollback: Array<() => void>;
 }
@@ -23,7 +25,13 @@ export function afterTransactionRollback(callback: () => void) {
 export function createRequestScopedDatabase(database: Database): Database {
   return {
     query<T extends import("pg").QueryResultRow = import("pg").QueryResultRow>(text: string, params?: unknown[]) {
-      return (requestTransaction.getStore()?.client ?? database).query<T>(text, params);
+      const transaction = requestTransaction.getStore();
+      if (transaction?.closed) {
+        // The request was settled early (for example the client disconnected): its connection is back in the
+        // pool and may belong to another request, so the handler's remaining work must not run.
+        return Promise.reject(new Error("Request transaction already settled"));
+      }
+      return (transaction?.client ?? database).query<T>(text, params);
     },
     acquireClient: database.connect ? () => database.connect!() : undefined
   };
@@ -48,6 +56,8 @@ export async function runRequestTransaction(
       return;
     }
     completed = true;
+    // Close before the first await so queries issued while commit/rollback runs cannot slip in.
+    state.closed = true;
     let committed = false;
     try {
       await client.query(commit ? "commit" : "rollback");
