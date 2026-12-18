@@ -92,6 +92,7 @@ The server sends these rules as MCP `instructions`, and the text fields repeat t
 - Put structured data in JSON starting on its own line; a list of flat objects with five keys or fewer renders as a table.
 - Defang indicators in prose. Links and images are not rendered.
 - `severity`: `critical`, `high`, `medium`, `low`. `confidence`: `high`, `medium`, `low`. These are guidance, not enforced.
+- Times are activity times from evidence, in UTC: `observedAt` on observations and `occurredAt` on draft findings. A confirmed finding's timeline event is dated from them; never use the time you found something.
 
 ## Available tools
 

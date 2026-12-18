@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/Input";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -19,6 +19,11 @@ interface DataTableProps {
     defaultContent: ReactNode
   ) => ReactNode;
   selectedRowId?: string | null;
+  /** Rows whose read-only preview is shown under them. */
+  expandedRowIds?: ReadonlySet<string>;
+  renderExpandedRow?: (row: Record<string, unknown>, columnCount: number) => ReactNode;
+  /** Text shown on hover over editable cells (for example how to start editing). */
+  editableCellTitle?: string;
   searchable?: boolean;
   pageSize?: number;
 }
@@ -33,6 +38,9 @@ export function DataTable({
   renderTopRows,
   renderCellContent,
   selectedRowId,
+  expandedRowIds,
+  renderExpandedRow,
+  editableCellTitle,
   searchable = true,
   pageSize = 25,
 }: DataTableProps) {
@@ -133,15 +141,24 @@ export function DataTable({
             </thead>
             <tbody>
               {topRows}
-              {paged.map((row, i) => (
+              {paged.map((row, i) => {
+                const rowId = String(row.id ?? i);
+                const expanded = Boolean(renderExpandedRow && expandedRowIds?.has(rowId));
+                return (
+                <Fragment key={rowId}>
                 <tr
-                  key={String(row.id ?? i)}
                   className={cn(
                     "border-b border-[var(--color-border)] last:border-0",
                     onRowClick && "cursor-pointer hover:bg-[var(--color-surface-muted)]",
-                    selectedRowId && String(row.id ?? "") === selectedRowId && "bg-[var(--color-primary-soft)]/40"
+                    selectedRowId && String(row.id ?? "") === selectedRowId && "bg-[var(--color-primary-soft)]/40",
+                    expanded && "border-b-0 bg-[var(--color-surface-muted)]"
                   )}
-                  onClick={() => onRowClick?.(row)}
+                  aria-expanded={renderExpandedRow ? expanded : undefined}
+                  onClick={(event) => {
+                    // The second click of a double-click belongs to the double-click (inline edit).
+                    if (event.detail > 1) return;
+                    onRowClick?.(row);
+                  }}
                   tabIndex={onRowClick ? 0 : undefined}
                   onKeyDown={onRowClick ? (event) => {
                     if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
@@ -158,7 +175,9 @@ export function DataTable({
                         col.title && "font-medium",
                         col.editable && onRowDoubleClick && "cursor-text hover:bg-[var(--color-surface-subtle)]"
                       )}
-                      title={typeof row[col.key] === "string" ? String(row[col.key]) : undefined}
+                      title={col.editable && onRowDoubleClick && editableCellTitle
+                        ? editableCellTitle
+                        : typeof row[col.key] === "string" ? String(row[col.key]) : undefined}
                       onDoubleClick={() => col.editable && onRowDoubleClick?.(row, col)}
                     >
                       {renderCellContent?.(row, col, renderCell(col, row)) ?? renderCell(col, row)}
@@ -170,7 +189,16 @@ export function DataTable({
                     </td>
                   )}
                 </tr>
-              ))}
+                {expanded ? (
+                  <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-muted)]">
+                    <td colSpan={columnCount} className="px-3 pb-3 pt-0">
+                      {renderExpandedRow!(row, columnCount)}
+                    </td>
+                  </tr>
+                ) : null}
+                </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

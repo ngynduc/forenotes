@@ -29,6 +29,7 @@ const AuditPage = lazy(() => import("@/pages/AuditPage"));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
 const AdminPage = lazy(() => import("@/pages/AdminPage"));
 const InvestigationPage = lazy(() => import("@/pages/InvestigationPage"));
+const ResponsePage = lazy(() => import("@/pages/ResponsePage"));
 
 export const routes: RouteObject[] = [
   {
@@ -40,6 +41,7 @@ export const routes: RouteObject[] = [
       { path: "cases", element: <LazyPage Component={CasesPage} /> },
       { path: "findings", element: <LazyPage Component={FindingsPage} /> },
       { path: "timeline", element: <LazyPage Component={TimelinePage} /> },
+      { path: "response", element: <LazyPage Component={ResponsePage} /> },
       { path: "reports", element: <LazyPage Component={ReportsPage} /> },
       { path: "tasks", element: <LazyPage Component={TasksPage} /> },
       { path: "entities", element: <LazyPage Component={EntitiesPage} /> },

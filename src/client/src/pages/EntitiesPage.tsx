@@ -10,6 +10,7 @@ import { useUIStore } from "@/stores/ui-store";
 import { ScopeGate } from "@/components/shared/ScopeGate";
 import { TABLE_DEFINITIONS } from "@/config/table-definitions";
 import { getEntityDefinitions } from "@/config/entity-definitions";
+import { api } from "@/lib/api";
 
 const TABS = [
   { key: "indicators", label: "Indicators", tableDef: TABLE_DEFINITIONS.indicators, entityKey: "indicator" },
@@ -23,6 +24,8 @@ export default function EntitiesPage() {
   const incidentId = useScopeStore((s) => s.selectedIncidentId);
   const activeTab = useUIStore((s) => s.entityTab) as TabKey;
   const setEntityTab = useUIStore((s) => s.setEntityTab);
+  const setFlash = useUIStore((s) => s.setFlash);
+  const [exporting, setExporting] = useState<"csv" | "stix" | null>(null);
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<Record<string, unknown> | null>(null);
@@ -51,6 +54,27 @@ export default function EntitiesPage() {
   const tab = TABS.find((t) => t.key === activeTab) ?? TABS[0];
   const currentData = dataMap[tab.key];
   const rows = ((currentData?.data as any)?.[keyMap[tab.key]] ?? []) as Record<string, unknown>[];
+
+  async function exportIndicators(format: "csv" | "stix") {
+    if (!incidentId) return;
+    setExporting(format);
+    try {
+      const { blob, fileName, skipped } = await api.downloadIndicators(incidentId, format);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      URL.revokeObjectURL(url);
+      if (skipped > 0) {
+        setFlash({ kind: "info", message: `Exported. ${skipped} host/other indicator(s) have no STIX pattern and were left out; use CSV for those.` });
+      }
+    } catch (error) {
+      setFlash({ kind: "error", message: error instanceof Error ? error.message : "Indicator export failed" });
+    } finally {
+      setExporting(null);
+    }
+  }
 
   function handleEntitySaved(savedItem?: Record<string, unknown> | null) {
     if (!savedItem || !incidentId) {
@@ -101,11 +125,25 @@ export default function EntitiesPage() {
           <h2 className="text-lg font-semibold">{tab.tableDef.title}</h2>
           <p className="text-sm text-[var(--color-text-muted)]">{tab.tableDef.subtitle}</p>
         </div>
-        {tab.tableDef.createLabel && (
-          <Button onClick={() => { setEditItem(null); setModalOpen(true); }}>
-            {tab.tableDef.createLabel}
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {tab.key === "indicators" && rows.length > 0 ? (
+            <>
+              <Button variant="outline" disabled={exporting !== null} onClick={() => void exportIndicators("csv")}
+                title="Spreadsheet, SIEM lookup or EDR block list">
+                {exporting === "csv" ? "Exporting..." : "Export CSV"}
+              </Button>
+              <Button variant="outline" disabled={exporting !== null} onClick={() => void exportIndicators("stix")}
+                title="STIX 2.1 bundle for threat-intel platforms (MISP, OpenCTI)">
+                {exporting === "stix" ? "Exporting..." : "Export STIX"}
+              </Button>
+            </>
+          ) : null}
+          {tab.tableDef.createLabel && (
+            <Button onClick={() => { setEditItem(null); setModalOpen(true); }}>
+              {tab.tableDef.createLabel}
+            </Button>
+          )}
+        </div>
       </div>
 
       {currentData?.isLoading ? (

@@ -73,6 +73,7 @@ export function usePermissions() {
       timeline_event: { create: "timeline:create", update: "timeline:update", delete: "timeline:delete" },
       task: { create: "task:create", update: "task:update", delete: "task:update" },
       query: { create: "query:create", update: "query:update", delete: "query:delete" },
+      response_action: { create: "response_action:create", update: "response_action:update", delete: "response_action:delete" },
       custom_tag: { create: "tag:custom_create", update: "tag:custom_update", delete: "tag:custom_update" },
       case_member: { create: "case:member_manage", delete: "case:member_manage" },
     };

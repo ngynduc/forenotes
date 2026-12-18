@@ -15,7 +15,10 @@ Cases are top-level containers for investigations. Each case represents an engag
 Incidents are discrete security events being investigated within a case.
 
 - **Severity levels:** low, medium, high, critical
-- **Status workflow:** open → contained → closed
+- **Response phases:** open → contained → eradicated → recovered → closed (NIST SP 800-61 / SANS PICERL)
+- **Milestones:** detected, reported, contained, eradicated, recovered and closed times. Entering a
+  phase stamps its milestone (and earlier ones) when empty; responders can correct any of them.
+- **Lessons learned** recorded on the incident before closing it
 - **Incident membership** with inherited case roles
 - All investigation artifacts are scoped to an incident
 
@@ -34,6 +37,23 @@ Findings are analyst-authored conclusions about incident activity.
   - Queries
 - **Tagging** with MITRE ATT&CK techniques and custom tags
 - **Ownership** model with creator and current owner
+- **Activity time** (`occurredAt`): when the described activity happened, taken from evidence
+- **Supporting observations** can be linked to any finding, human or agent
+
+When a finding is confirmed it becomes a primary timeline event. The event is dated from the
+finding's activity time, else the earliest linked timeline event, else the earliest `observed_at`
+of its supporting observations. Only when none exists does it take the confirmation time, and the
+event is then marked *unverified* in the timeline until someone sets the real time.
+
+## Response Actions
+
+The **Response** page shows the incident's phase, milestones and detection-to-phase durations
+(time to contain, eradicate, recover, close), its lessons learned, and a log of response actions:
+
+- **Types:** containment, eradication, recovery, communication, decision, other
+- **Status:** planned, in_progress, done, failed, reverted
+- **Target, performed at, performed by** (marking an action done stamps both when empty)
+- Audited like every other record
 
 ## Timeline Events
 
@@ -66,6 +86,9 @@ Track indicators discovered during investigation.
 | other | Free-form |
 
 - **Uniqueness enforcement** — same type+value cannot be added twice per incident
+- **Export** as CSV (spreadsheet formulas neutralised) for SIEM lookups and EDR block lists, or as a
+  STIX 2.1 bundle for threat-intel platforms. Host and other indicators have no STIX pattern and
+  are left out of the bundle.
 - **Confidence** rating (low/medium/high)
 - **First seen / last seen** timestamps
 - **Source** attribution
@@ -117,6 +140,23 @@ Reports turn investigation records into stakeholder-ready markdown and themed HT
 - **HTML export** from saved reports
 - **Optional LLM-assisted report generation** through configured user/provider settings
 - **Per-user LLM settings** encrypted with `FORENOTES_LLM_SECRET_KEY`
+- **IR placeholders:** `{{milestones.table}}`, `{{metrics.table}}`, `{{responseActions.table}}`,
+  `{{incident.lessonsLearned}}`
+
+## Tables: Reading And Inline Editing
+
+Findings and timeline tables separate reading from editing. A click on a row opens a read-only
+preview under it (full description, impact, recommendation, activity time, time basis, raw
+evidence reference); **Expand all** opens every preview for review. Editing is explicit:
+double-click a cell or press **Edit**; Enter saves and Escape cancels. **Details** opens the full
+editor with links, tags and supporting observations.
+
+## Provenance (Investigation)
+
+Evidence → observation → hypothesis → finding. Agents record through MCP; analysts record on the
+**Investigation** page (Register evidence, Record observation, Record hypothesis) through a
+standing manual run per person and case, under the same rules: an observation needs evidence, a
+hypothesis needs observations.
 
 ## Entity Relationships
 

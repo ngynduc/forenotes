@@ -73,4 +73,31 @@ describe("InlineEntityTable helpers", () => {
     expect(html).not.toContain("Add Finding");
     expect(html).not.toContain("aria-label=\"Title\"");
   });
+
+  it("keeps a click for reading: editable cells are not edit buttons and editing is explicit", () => {
+    const html = renderToStaticMarkup(
+      <InlineEntityTable
+        columns={findingColumns}
+        data={[{ id: "finding-1", title: "Suspicious login", status: "draft", description: "VPN anomaly" }]}
+        fields={[
+          { key: "title", label: "Title", type: "text", required: true },
+          { key: "status", label: "Status", type: "select", required: true, options: ["draft", "confirmed"] },
+        ]}
+        canCreate={false}
+        canUpdate
+        createLabel="Add Finding"
+        createRecord={async () => ({})}
+        updateRecord={async () => undefined}
+        onOpenDetails={() => undefined}
+        previewFields={[{ key: "description", label: "Description", wide: true }]}
+      />
+    );
+
+    expect(html).toContain("Double-click to edit");
+    expect(html).toContain(">Edit</button>");
+    expect(html).toContain("Expand all");
+    expect(html).toContain("aria-expanded=\"false\"");
+    // The title cell holds text, not a button that switches the row into edit mode.
+    expect(html).not.toMatch(/<button[^>]*>Suspicious login<\/button>/);
+  });
 });

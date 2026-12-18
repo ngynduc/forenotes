@@ -25,6 +25,7 @@ import { EntityTagsSection } from "@/components/entity-modal/EntityTagsSection";
 import type { AttackTagItem, TagItem } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { InvestigationDetailsPanel } from "@/components/entity-modal/InvestigationDetailsPanel";
+import { FindingObservationsSection } from "@/components/entity-modal/FindingObservationsSection";
 
 interface EntityModalProps {
   open: boolean;
@@ -287,6 +288,9 @@ export function EntityModal({ open, onOpenChange, definition, item, mode, onSucc
                 sourceId={mode === "edit" && typeof item?.id === "string" ? item.id : undefined}
               />
             )}
+            {definition.collection === "findings" && mode === "edit" && typeof item?.id === "string" ? (
+              <FindingObservationsSection findingId={item.id} />
+            ) : null}
           </div>
         </div>
 

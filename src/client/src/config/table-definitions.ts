@@ -21,6 +21,20 @@ export interface TableDefinition {
   columns: ColumnDef[];
 }
 
+// A confirmed finding with no dated evidence gets its confirmation time; flag it so nobody reads
+// investigation time as attack time.
+function formatEventTime(value: unknown, row: Record<string, unknown>) {
+  const time = formatDateTime(value as string);
+  if (row.timeBasis !== "unverified") return time;
+  return React.createElement(
+    "span",
+    { title: "Confirmation time, not activity time. Set the finding's activity time or edit this event." },
+    time,
+    " ",
+    React.createElement("span", { className: "rounded bg-[var(--color-warning)]/15 px-1 text-xs text-[var(--color-warning)]" }, "unverified")
+  );
+}
+
 function formatAttachedTags(_value: unknown, row: Record<string, unknown>) {
   const customTags = Array.isArray(row.customTags) ? row.customTags : [];
   const attackTags = Array.isArray(row.attackTags) ? row.attackTags : [];
@@ -122,7 +136,7 @@ export const TABLE_DEFINITIONS: Record<string, TableDefinition> = {
     createLabel: "Add Event",
     emptyLabel: "No timeline events yet.",
     columns: [
-      { key: "eventTime", label: "Timestamp", sortKey: "eventTime", editable: true, format: (v) => formatDateTime(v as string) },
+      { key: "eventTime", label: "Timestamp", sortKey: "eventTime", editable: true, format: formatEventTime },
       { key: "title", label: "Event", sortKey: "title", title: true, editable: true },
       { key: "source", label: "Source", sortKey: "source", editable: true },
       { key: "description", label: "Summary", sortKey: "description", editable: true, format: (v) => compactText(String(v ?? ""), 80) || "—" },
@@ -144,6 +158,22 @@ export const TABLE_DEFINITIONS: Record<string, TableDefinition> = {
       { key: "assigneeDisplayName", label: "Assignee", sortKey: "assigneeDisplayName" },
       { key: "dueAt", label: "Due", sortKey: "dueAt", editable: true, format: (v) => formatDate(v as string) },
       { key: "updatedAt", label: "Updated", sortKey: "updatedAt", format: (v) => formatDateTime(v as string) },
+    ],
+  },
+  responseActions: {
+    entityType: "response_action",
+    title: "Response",
+    subtitle: "Containment, eradication, recovery, communications and decisions, with who did what and when.",
+    createLabel: "Log Action",
+    emptyLabel: "No response actions logged for this incident yet.",
+    columns: [
+      { key: "performedAt", label: "Performed", sortKey: "performedAt", format: (v) => (v ? formatDateTime(v as string) : "—") },
+      { key: "actionType", label: "Type", sortKey: "actionType", badge: "status" },
+      { key: "title", label: "Action", sortKey: "title", title: true },
+      { key: "target", label: "Target", sortKey: "target" },
+      { key: "status", label: "Status", sortKey: "status", badge: "status" },
+      { key: "performedByDisplayName", label: "By", sortKey: "performedByDisplayName" },
+      { key: "description", label: "Details", sortKey: "description", format: (v) => compactText(String(v ?? ""), 80) || "—" },
     ],
   },
   queries: {

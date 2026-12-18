@@ -60,7 +60,9 @@ export interface EntityDefinition {
 export const OPTION_SETS = {
   caseStatus: ["open", "closed"],
   incidentSeverity: ["low", "medium", "high", "critical"],
-  incidentStatus: ["open", "contained", "closed"],
+  incidentStatus: ["open", "contained", "eradicated", "recovered", "closed"],
+  responseActionType: ["containment", "eradication", "recovery", "communication", "decision", "other"],
+  responseActionStatus: ["planned", "in_progress", "done", "failed", "reverted"],
   findingStatus: ["draft", "confirmed", "false_positive", "resolved"],
   findingSeverity: ["low", "medium", "high", "critical"],
   confidence: ["low", "medium", "high"],
@@ -73,6 +75,15 @@ export const OPTION_SETS = {
   caseRole: ["commander", "analyst", "viewer"],
   evidenceType: ["timeline_event", "indicator", "system", "account", "query"],
 } as const;
+
+export const INCIDENT_MILESTONE_FIELDS = [
+  { name: "detectedAt", label: "Detected" },
+  { name: "reportedAt", label: "Reported" },
+  { name: "containedAt", label: "Contained" },
+  { name: "eradicatedAt", label: "Eradicated" },
+  { name: "recoveredAt", label: "Recovered" },
+  { name: "closedAt", label: "Closed" },
+] as const;
 
 export const TASK_BOARD_COLUMNS = [
   { value: "todo", label: "Todo" },
@@ -145,16 +156,27 @@ export function getEntityDefinitions(getScope: GetScope): Record<string, EntityD
       fields: () => [
         { name: "name", label: "Incident Name", type: "text", required: true, autofocus: true },
         { name: "severity", label: "Severity", type: "select", options: [...OPTION_SETS.incidentSeverity] },
-        { name: "status", label: "Status", type: "select", options: [...OPTION_SETS.incidentStatus], required: true },
+        { name: "status", label: "Phase", type: "select", options: [...OPTION_SETS.incidentStatus], required: true },
         { name: "summary", label: "Summary", type: "textarea", span: 2 },
+        ...INCIDENT_MILESTONE_FIELDS.map(({ name, label }) => ({ name, label, type: "datetime-local" as const })),
+        { name: "lessonsLearned", label: "Lessons Learned", type: "textarea", span: 2,
+          placeholder: "What worked, what did not, and what changes (detections, hardening, process) follow from this incident." },
       ],
       values: (item) => ({
         name: (item?.name as string) || "",
         severity: (item?.severity as string) || "medium",
         status: (item?.status as string) || "open",
         summary: (item?.summary as string) || "",
+        ...Object.fromEntries(INCIDENT_MILESTONE_FIELDS.map(({ name }) => [name, toLocalInputValue((item?.[name] as string) || "")])),
+        lessonsLearned: (item?.lessonsLearned as string) || "",
       }),
-      fromForm: (data) => cleanObject(data),
+      fromForm: (data) => ({
+        ...cleanObject({ name: data.name, severity: data.severity, status: data.status, summary: data.summary }),
+        // Milestones are sent even when empty so a wrong time can be cleared; the server fills
+        // an empty one when the phase changes.
+        ...Object.fromEntries(INCIDENT_MILESTONE_FIELDS.map(({ name }) => [name, data[name] ? localDateTimeToIso(String(data[name])) : null])),
+        lessonsLearned: (data.lessonsLearned as string) || null,
+      }),
       inline: {
         name: { type: "text", payloadKey: "name" },
         severity: { type: "select", payloadKey: "severity", options: [...OPTION_SETS.incidentSeverity] },
@@ -176,6 +198,8 @@ export function getEntityDefinitions(getScope: GetScope): Record<string, EntityD
         { name: "status", label: "Status", type: "select", options: [...OPTION_SETS.findingStatus], required: true },
         { name: "severity", label: "Severity", type: "select", options: ["", ...OPTION_SETS.findingSeverity] },
         { name: "confidence", label: "Confidence", type: "select", options: ["", ...OPTION_SETS.confidence] },
+        { name: "occurredAt", label: "Activity Time (from evidence)", type: "datetime-local",
+          placeholder: "When the described activity happened, not when it was found" },
         { name: "description", label: "Long Description", type: "textarea", span: 2 },
         { name: "impact", label: "Impact", type: "textarea", span: 2 },
         { name: "recommendation", label: "Recommendation", type: "textarea", span: 2 },
@@ -185,6 +209,7 @@ export function getEntityDefinitions(getScope: GetScope): Record<string, EntityD
         status: (item?.status as string) || "draft",
         severity: (item?.severity as string) || "",
         confidence: (item?.confidence as string) || "",
+        occurredAt: toLocalInputValue((item?.occurredAt as string) || ""),
         description: (item?.description as string) || "",
         impact: (item?.impact as string) || "",
         recommendation: (item?.recommendation as string) || "",
@@ -195,6 +220,7 @@ export function getEntityDefinitions(getScope: GetScope): Record<string, EntityD
           status: data.status,
           severity: data.severity,
           confidence: data.confidence,
+          occurredAt: data.occurredAt ? localDateTimeToIso(String(data.occurredAt)) : undefined,
           description: data.description,
           impact: data.impact,
           recommendation: data.recommendation,
@@ -319,6 +345,49 @@ export function getEntityDefinitions(getScope: GetScope): Record<string, EntityD
         language: { type: "text", payloadKey: "language" },
         ownerUserId: { type: "member-select", payloadKey: "ownerUserId" },
       },
+    },
+    response_action: {
+      collection: "responseActions",
+      label: "Response Action",
+      createTitle: "Log Response Action",
+      editTitle: "Response Action",
+      createAction: "Save Action",
+      updateAction: "Save Action",
+      create: () => ({ url: `/api/incidents/${getScope().selectedIncidentId}/response-actions`, method: "POST" }),
+      update: (id) => ({ url: `/api/incidents/${getScope().selectedIncidentId}/response-actions/${id}`, method: "PATCH" }),
+      delete: (id) => ({ url: `/api/incidents/${getScope().selectedIncidentId}/response-actions/${id}`, method: "DELETE" }),
+      deleteAction: "Delete Action",
+      deleteConfirmation: "Delete this response action? Prefer marking it reverted or failed so the record stays.",
+      deleteSuccess: "Response action deleted.",
+      fields: () => [
+        { name: "title", label: "Action", type: "text", required: true, autofocus: true, placeholder: "Isolate WS-01 from the network" },
+        { name: "actionType", label: "Type", type: "select", options: [...OPTION_SETS.responseActionType], required: true },
+        { name: "status", label: "Status", type: "select", options: [...OPTION_SETS.responseActionStatus], required: true },
+        { name: "target", label: "Target", type: "text", placeholder: "Host, account, indicator or audience" },
+        { name: "performedAt", label: "Performed At", type: "datetime-local" },
+        { name: "performedByUserId", label: "Performed By", type: "member-select" },
+        { name: "description", label: "Details", type: "textarea", span: 2,
+          placeholder: "What was done, how, and the result. For a decision: options considered and why." },
+      ],
+      values: (item) => ({
+        title: (item?.title as string) || "",
+        actionType: (item?.actionType as string) || "containment",
+        status: (item?.status as string) || "planned",
+        target: (item?.target as string) || "",
+        performedAt: toLocalInputValue((item?.performedAt as string) || ""),
+        performedByUserId: (item?.performedByUserId as string) || "",
+        description: (item?.description as string) || "",
+      }),
+      fromForm: (data) =>
+        cleanObject({
+          title: data.title,
+          actionType: data.actionType,
+          status: data.status,
+          target: data.target,
+          performedAt: data.performedAt ? localDateTimeToIso(String(data.performedAt)) : undefined,
+          performedByUserId: data.performedByUserId,
+          description: data.description,
+        }),
     },
     indicator: {
       collection: "indicators",

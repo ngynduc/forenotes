@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -19,6 +19,15 @@ export interface InlineTableField {
   defaultValue?: string;
 }
 
+/** A read-only field shown in a row's expanded preview. */
+export interface PreviewField {
+  key: string;
+  label: string;
+  format?: (value: unknown, row: Record<string, unknown>) => ReactNode;
+  /** Long text: spans the whole preview and keeps line breaks. */
+  wide?: boolean;
+}
+
 interface InlineEntityTableProps {
   columns: ColumnDef[];
   data: Record<string, unknown>[];
@@ -31,6 +40,12 @@ interface InlineEntityTableProps {
   updateRecord: (row: Record<string, unknown>, payload: Record<string, unknown>) => Promise<void>;
   onOpenDetails: (row: Record<string, unknown>) => void;
   onCreated?: (row: Record<string, unknown>) => void;
+  /**
+   * When given, a click on a row shows these fields under it (read-only) instead of opening the
+   * detail dialog, so reading never turns into editing. Editing is explicit: double-click a cell
+   * or press Edit.
+   */
+  previewFields?: PreviewField[];
 }
 
 export function InlineEntityTable({
@@ -45,7 +60,31 @@ export function InlineEntityTable({
   updateRecord,
   onOpenDetails,
   onCreated,
+  previewFields,
 }: InlineEntityTableProps) {
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [expandAll, setExpandAll] = useState(false);
+  const visibleExpanded = useMemo(
+    () => (expandAll ? new Set(data.map((row) => String(row.id ?? ""))) : expandedIds),
+    [expandAll, expandedIds, data]
+  );
+
+  function toggleExpanded(row: Record<string, unknown>) {
+    const rowId = String(row.id ?? "");
+    if (expandAll) {
+      // Leaving "expand all" by collapsing one row keeps the others open.
+      setExpandAll(false);
+      setExpandedIds(new Set(data.map((item) => String(item.id ?? "")).filter((id) => id !== rowId)));
+      return;
+    }
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (next.has(rowId)) next.delete(rowId);
+      else next.add(rowId);
+      return next;
+    });
+  }
+
   const [creating, setCreating] = useState(false);
   const [createDraft, setCreateDraft] = useState(() => makeDefaultDraft(fields));
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -72,7 +111,8 @@ export function InlineEntityTable({
   }
 
   function beginEdit(row: Record<string, unknown>) {
-    if (!canUpdate || savingKey) return;
+    // Double-clicking inside the row being edited (for example to select a word) keeps the draft.
+    if (!canUpdate || savingKey || editingId === String(row.id ?? "")) return;
     setCreating(false);
     setEditingId(String(row.id ?? ""));
     setEditDraft(rowToDraft(fields, row));
@@ -148,12 +188,27 @@ export function InlineEntityTable({
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs text-[var(--color-text-muted)]" data-row-state={creating ? createState : editingId ? editingState : "view"} />
-        {canCreate ? (
-          <Button type="button" size="sm" variant="outline" onClick={beginCreate} disabled={creating || Boolean(editingId) || Boolean(savingKey)}>
-            {createLabel}
-          </Button>
-        ) : null}
+        <div className="text-xs text-[var(--color-text-muted)]" data-row-state={creating ? createState : editingId ? editingState : "view"}>
+          {previewFields ? `Click a row to read it${canUpdate ? "; double-click a cell or press Edit to change it" : ""}.` : null}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {previewFields && data.length > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-pressed={expandAll}
+              onClick={() => { setExpandAll((value) => !value); setExpandedIds(new Set()); }}
+            >
+              {expandAll ? "Collapse all" : "Expand all"}
+            </Button>
+          ) : null}
+          {canCreate ? (
+            <Button type="button" size="sm" variant="outline" onClick={beginCreate} disabled={creating || Boolean(editingId) || Boolean(savingKey)}>
+              {createLabel}
+            </Button>
+          ) : null}
+        </div>
       </div>
       {editingId && error ? (
         <div className="mb-3 rounded-[var(--radius-sm)] border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/5 px-3 py-2 text-xs text-[var(--color-danger)]">
@@ -164,7 +219,15 @@ export function InlineEntityTable({
         columns={columns}
         data={data}
         emptyLabel={emptyLabel}
-        onRowClick={onOpenDetails}
+        onRowClick={(row) => {
+          if (editingId === String(row.id ?? "")) return;
+          if (previewFields) toggleExpanded(row);
+          else onOpenDetails(row);
+        }}
+        onRowDoubleClick={canUpdate ? (row) => beginEdit(row) : undefined}
+        editableCellTitle={canUpdate ? "Double-click to edit" : undefined}
+        expandedRowIds={previewFields ? visibleExpanded : undefined}
+        renderExpandedRow={previewFields ? (row) => <RowPreview row={row} fields={previewFields} /> : undefined}
         renderTopRows={(columnCount) =>
           creating ? (
             <InlineEditRow
@@ -198,21 +261,6 @@ export function InlineEntityTable({
             );
           }
 
-          if (canUpdate && editableKeys.has(column.key)) {
-            return (
-              <button
-                type="button"
-                className="block w-full rounded-[var(--radius-sm)] text-left transition-colors hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  beginEdit(row);
-                }}
-              >
-                {defaultContent}
-              </button>
-            );
-          }
-
           return defaultContent;
         }}
         renderRowActions={(row) => {
@@ -234,13 +282,39 @@ export function InlineEntityTable({
           }
 
           return (
-            <Button type="button" variant="outline" size="sm" onClick={() => onOpenDetails(row)}>
-              Details
-            </Button>
+            <>
+              {canUpdate ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => beginEdit(row)} disabled={Boolean(savingKey) || creating}>
+                  Edit
+                </Button>
+              ) : null}
+              <Button type="button" variant="outline" size="sm" onClick={() => onOpenDetails(row)}>
+                Details
+              </Button>
+            </>
           );
         }}
       />
     </div>
+  );
+}
+
+function RowPreview({ row, fields }: { row: Record<string, unknown>; fields: PreviewField[] }) {
+  return (
+    <dl className="grid gap-x-6 gap-y-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm sm:grid-cols-3">
+      {fields.map((field) => {
+        const value = row[field.key];
+        const content = field.format ? field.format(value, row) : value === null || value === undefined || value === "" ? null : String(value);
+        return (
+          <div key={field.key} className={cn("min-w-0", field.wide && "sm:col-span-3")}>
+            <dt className="text-xs font-medium text-[var(--color-text-muted)]">{field.label}</dt>
+            <dd className={cn("break-words", field.wide && "whitespace-pre-wrap")}>
+              {content === null || content === undefined || content === "" ? <span className="text-[var(--color-text-muted)]">—</span> : content}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 

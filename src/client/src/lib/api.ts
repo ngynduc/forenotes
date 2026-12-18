@@ -79,22 +79,58 @@ export interface CreateCaseInput {
   members?: Array<{ userId: string; caseRole: string }>;
 }
 
-export interface IncidentItem {
+export interface IncidentMilestones {
+  detectedAt?: string | null;
+  reportedAt?: string | null;
+  containedAt?: string | null;
+  eradicatedAt?: string | null;
+  recoveredAt?: string | null;
+  closedAt?: string | null;
+}
+
+export interface IncidentItem extends IncidentMilestones {
   id: string;
   caseId: string;
   name: string;
   summary?: string;
   severity: string;
   status: string;
+  lessonsLearned?: string | null;
   updatedAt?: string;
   createdAt?: string;
 }
 
-export interface CreateIncidentInput {
+export interface CreateIncidentInput extends IncidentMilestones {
   name: string;
   summary?: string;
   severity?: string;
   status: string;
+  lessonsLearned?: string | null;
+}
+
+export interface ResponseActionItem {
+  id: string;
+  actionType: string;
+  title: string;
+  description?: string | null;
+  target?: string | null;
+  status: string;
+  performedAt?: string | null;
+  performedByUserId?: string | null;
+  performedByDisplayName?: string | null;
+  creatorDisplayName?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateResponseActionInput {
+  actionType: string;
+  title: string;
+  description?: string;
+  target?: string;
+  status: string;
+  performedAt?: string | null;
+  performedByUserId?: string | null;
 }
 
 export interface TagItem {
@@ -128,6 +164,7 @@ export interface FindingItem {
   confidence?: string;
   impact?: string;
   recommendation?: string;
+  occurredAt?: string | null;
   ownerUserId?: string;
   ownerDisplayName?: string;
   ownerStatus?: string;
@@ -150,6 +187,7 @@ export interface CreateFindingInput {
   confidence?: string;
   impact?: string;
   recommendation?: string;
+  occurredAt?: string | null;
   ownerUserId?: string;
 }
 
@@ -166,6 +204,8 @@ export interface TimelineEventItem {
   eventRole?: "primary" | "supporting";
   primaryEventId?: string | null;
   primaryEventTitle?: string;
+  sourceFindingId?: string | null;
+  timeBasis?: "evidence" | "derived" | "unverified" | null;
   ownerDisplayName?: string;
   ownerStatus?: string;
   createdByUserId?: string;
@@ -397,6 +437,7 @@ export interface InvestigationRecord {
   errorSummary?: string | null;
   clientName?: string | null;
   sourceLocator?: string | null;
+  observedAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -508,8 +549,30 @@ interface RawIncidentItem {
   summary?: string;
   severity: string;
   status: string;
+  detected_at?: string | null;
+  reported_at?: string | null;
+  contained_at?: string | null;
+  eradicated_at?: string | null;
+  recovered_at?: string | null;
+  closed_at?: string | null;
+  lessons_learned?: string | null;
   updated_at?: string;
   created_at?: string;
+}
+
+interface RawResponseActionItem {
+  id: string;
+  action_type: string;
+  title: string;
+  description?: string | null;
+  target?: string | null;
+  status: string;
+  performed_at?: string | null;
+  performed_by_user_id?: string | null;
+  performed_by_display_name?: string | null;
+  creator_display_name?: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 interface RawTagItem {
@@ -535,6 +598,7 @@ interface RawFindingItem {
   confidence?: string;
   impact?: string;
   recommendation?: string;
+  occurred_at?: string | null;
   owner_user_id?: string;
   owner_display_name?: string;
   owner_status?: string;
@@ -568,6 +632,8 @@ interface RawTimelineEventItem {
   event_role?: "primary" | "supporting";
   primary_event_id?: string | null;
   primary_event_title?: string;
+  source_finding_id?: string | null;
+  time_basis?: "evidence" | "derived" | "unverified" | null;
   owner_display_name?: string;
   owner_status?: string;
   created_by_user_id?: string;
@@ -797,8 +863,32 @@ function normalizeIncident(item: RawIncidentItem): IncidentItem {
     summary: item.summary,
     severity: item.severity,
     status: item.status,
+    detectedAt: item.detected_at,
+    reportedAt: item.reported_at,
+    containedAt: item.contained_at,
+    eradicatedAt: item.eradicated_at,
+    recoveredAt: item.recovered_at,
+    closedAt: item.closed_at,
+    lessonsLearned: item.lessons_learned,
     updatedAt: item.updated_at,
     createdAt: item.created_at,
+  };
+}
+
+function normalizeResponseAction(item: RawResponseActionItem): ResponseActionItem {
+  return {
+    id: item.id,
+    actionType: item.action_type,
+    title: item.title,
+    description: item.description,
+    target: item.target,
+    status: item.status,
+    performedAt: item.performed_at,
+    performedByUserId: item.performed_by_user_id,
+    performedByDisplayName: item.performed_by_display_name,
+    creatorDisplayName: item.creator_display_name,
+    createdAt: item.created_at,
+    updatedAt: item.updated_at,
   };
 }
 
@@ -830,6 +920,7 @@ function normalizeFinding(item: RawFindingItem): FindingItem {
     confidence: item.confidence,
     impact: item.impact,
     recommendation: item.recommendation,
+    occurredAt: item.occurred_at,
     ownerUserId: item.owner_user_id,
     ownerDisplayName: item.owner_display_name,
     ownerStatus: item.owner_status,
@@ -865,6 +956,8 @@ function normalizeTimelineEvent(item: RawTimelineEventItem): TimelineEventItem {
     eventRole: item.event_role ?? "primary",
     primaryEventId: item.primary_event_id,
     primaryEventTitle: item.primary_event_title,
+    sourceFindingId: item.source_finding_id,
+    timeBasis: item.time_basis,
     ownerDisplayName: item.owner_display_name,
     ownerStatus: item.owner_status,
     createdByUserId: item.created_by_user_id,
@@ -1310,6 +1403,51 @@ class ApiClient {
 
   deleteQuery = (incidentId: string, id: string) =>
     this.request(`/incidents/${incidentId}/queries/${id}`, "DELETE");
+
+  listResponseActions = async (incidentId: string) => {
+    const payload = await this.request<{ responseActions: RawResponseActionItem[] }>(`/incidents/${incidentId}/response-actions`);
+    return { responseActions: payload.responseActions.map(normalizeResponseAction) };
+  };
+
+  createResponseAction = async (incidentId: string, data: CreateResponseActionInput) => {
+    const payload = await this.request<{ responseAction: RawResponseActionItem }>(`/incidents/${incidentId}/response-actions`, "POST", data);
+    return { responseAction: normalizeResponseAction(payload.responseAction) };
+  };
+
+  updateResponseAction = async (incidentId: string, id: string, data: Partial<CreateResponseActionInput>) => {
+    const payload = await this.request<{ responseAction: RawResponseActionItem }>(`/incidents/${incidentId}/response-actions/${id}`, "PATCH", data);
+    return { responseAction: normalizeResponseAction(payload.responseAction) };
+  };
+
+  deleteResponseAction = (incidentId: string, id: string) =>
+    this.request<void>(`/incidents/${incidentId}/response-actions/${id}`, "DELETE");
+
+  /** Downloads the incident's indicators as CSV or a STIX 2.1 bundle. */
+  downloadIndicators = async (incidentId: string, format: "csv" | "stix") => {
+    const res = await fetchWithSession(`${BASE}/incidents/${incidentId}/indicators/export?format=${format}`, {
+      headers: { ...this.headers() },
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      throw new Error(payload?.error ?? "Indicator export failed");
+    }
+    const disposition = res.headers.get("Content-Disposition") ?? "";
+    const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `indicators.${format === "stix" ? "stix.json" : "csv"}`;
+    return { blob: await res.blob(), fileName, skipped: Number(res.headers.get("X-Forenotes-Skipped-Indicators") ?? 0) };
+  };
+
+  createInvestigationRecord = (
+    caseId: string,
+    collection: "evidence" | "observations" | "hypotheses",
+    data: Record<string, unknown>
+  ) => this.request<Record<string, InvestigationRecord>>(`/cases/${caseId}/investigation/${collection}`, "POST", data);
+
+  getFindingObservations = (incidentId: string, findingId: string) =>
+    this.request<{ findingId: string; observationIds: string[] }>(`/incidents/${incidentId}/findings/${findingId}/observations`);
+
+  setFindingObservations = (incidentId: string, findingId: string, observationIds: string[]) =>
+    this.request<{ findingId: string; observationIds: string[] }>(`/incidents/${incidentId}/findings/${findingId}/observations`, "PUT", { observationIds });
 
   listIndicators = async (incidentId: string) => {
     const payload = await this.request<{ indicators: RawIndicatorItem[] }>(`/incidents/${incidentId}/indicators`);
