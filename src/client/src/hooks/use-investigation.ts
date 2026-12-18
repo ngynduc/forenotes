@@ -45,3 +45,36 @@ export function useRevokeMcpToken() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["mcp-tokens"] })
   });
 }
+
+/** Analysts record evidence, observations and hypotheses by hand (through their manual run). */
+export function useCreateInvestigationRecord() {
+  const queryClient = useQueryClient();
+  const caseId = useScopeStore((state) => state.selectedCaseId);
+  return useMutation({
+    mutationFn: ({ collection, data }: { collection: "evidence" | "observations" | "hypotheses"; data: Record<string, unknown> }) =>
+      api.createInvestigationRecord(caseId, collection, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["investigation"] })
+  });
+}
+
+export function useFindingObservations(findingId?: string | null) {
+  const incidentId = useScopeStore((state) => state.selectedIncidentId);
+  return useQuery({
+    queryKey: ["incidents", incidentId, "finding-observations", findingId],
+    queryFn: () => api.getFindingObservations(incidentId, findingId!),
+    enabled: Boolean(incidentId && findingId)
+  });
+}
+
+export function useSetFindingObservations() {
+  const queryClient = useQueryClient();
+  const incidentId = useScopeStore((state) => state.selectedIncidentId);
+  return useMutation({
+    mutationFn: ({ findingId, observationIds }: { findingId: string; observationIds: string[] }) =>
+      api.setFindingObservations(incidentId, findingId, observationIds),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["incidents", incidentId] });
+      void queryClient.invalidateQueries({ queryKey: ["investigation"] });
+    }
+  });
+}

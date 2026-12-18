@@ -394,7 +394,7 @@ export async function createDraftFinding(
   user: AuthenticatedUser,
   input: {
     runId: string; incidentId: string; title: string; description?: string; severity?: string;
-    confidence?: string; impact?: string; recommendation?: string; observationIds: string[];
+    confidence?: string; impact?: string; recommendation?: string; occurredAt?: string | null; observationIds: string[];
   }
 ) {
   const run = await requireActiveRun(database, user, input.runId);
@@ -403,7 +403,7 @@ export async function createDraftFinding(
   const finding = await createFinding(database, user, {
     incidentId: input.incidentId, title: input.title, description: input.description,
     severity: input.severity, status: "draft", confidence: input.confidence,
-    impact: input.impact, recommendation: input.recommendation
+    impact: input.impact, recommendation: input.recommendation, occurredAt: input.occurredAt
   });
   await database.query(
     "update findings set created_by_agent=true, investigation_run_id=$2 where id=$1",
@@ -421,7 +421,7 @@ export async function updateDraftFinding(
   findingId: string,
   input: {
     runId: string; incidentId: string; title?: string; description?: string; severity?: string;
-    confidence?: string; impact?: string; recommendation?: string; observationIds?: string[];
+    confidence?: string; impact?: string; recommendation?: string; occurredAt?: string | null; observationIds?: string[];
   }
 ) {
   const run = await requireActiveRun(database, user, input.runId);
@@ -441,7 +441,8 @@ export async function updateDraftFinding(
   await validateObservationSupport(database, run.case_id, observationIds);
   const finding = await updateFinding(database, user, input.incidentId, findingId, {
     title: input.title, description: input.description, severity: input.severity,
-    confidence: input.confidence, impact: input.impact, recommendation: input.recommendation
+    confidence: input.confidence, impact: input.impact, recommendation: input.recommendation,
+    occurredAt: input.occurredAt
   });
   if (input.observationIds) {
     await database.query("delete from finding_observations where finding_id=$1", [findingId]);
@@ -649,4 +650,73 @@ function camelizeRow(row: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(row).map(([key, value]) => [
     key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), value
   ]));
+}
+
+export const MANUAL_RUN_CLIENT = "Forenotes UI";
+
+/**
+ * Analysts who work by hand record evidence, observations and hypotheses through a standing
+ * "manual" run per case and person, so their records follow the same provenance rules
+ * (observation needs evidence, hypothesis needs observations) as an agent's.
+ */
+export async function getOrCreateManualRun(database: Database, user: AuthenticatedUser, caseId: string) {
+  await requireCasePermission(database, user, caseId, "investigation:write");
+  const existing = await database.query<RunRow>(
+    `select * from investigation_runs
+     where case_id = $1 and initiated_by_user_id = $2 and initiated_by_token_id is null
+       and client_name = $3 and status = 'active'
+     order by created_at asc limit 1`,
+    [caseId, user.id, MANUAL_RUN_CLIENT]
+  );
+  if (existing.rowCount) return mapRun(existing.rows[0]);
+  return startInvestigationRun(database, user, {
+    caseId,
+    objective: `Manual analysis by ${user.displayName || user.username}`,
+    clientName: MANUAL_RUN_CLIENT
+  });
+}
+
+/** Ties any finding (human or agent) to the observations that support it. */
+export async function setFindingObservations(
+  database: Database,
+  user: AuthenticatedUser,
+  incidentId: string,
+  findingId: string,
+  observationIds: string[]
+) {
+  const finding = await database.query<{ id: string; created_by_agent: boolean; status: string; case_id: string }>(
+    `select f.id, f.created_by_agent, f.status, i.case_id
+     from findings f inner join incidents i on i.id = f.incident_id
+     where f.id = $1 and f.incident_id = $2`,
+    [findingId, incidentId]
+  );
+  if (!finding.rowCount) throw new AppError(404, "Finding not found");
+  const { case_id: caseId, created_by_agent: byAgent, status } = finding.rows[0];
+  await requireCasePermission(database, user, caseId, "finding:evidence_link");
+  const ids = unique(observationIds);
+  if (ids.length > 0) await validateObservationSupport(database, caseId, ids);
+  else if (byAgent && status === "confirmed") {
+    throw new AppError(409, "A confirmed agent finding must keep at least one supporting observation.");
+  }
+  const before = await getLinkIds(database, "finding_observations", "finding_id", "observation_id", findingId);
+  await database.query("delete from finding_observations where finding_id = $1", [findingId]);
+  for (const observationId of ids) {
+    await database.query("insert into finding_observations (finding_id, observation_id) values ($1, $2)", [findingId, observationId]);
+  }
+  await createAuditLog(database, {
+    actorUserId: user.id, caseId, incidentId,
+    action: "finding.observations.update", entityType: "finding", entityId: findingId,
+    beforeJson: { observationIds: before }, afterJson: { observationIds: ids }
+  });
+  return { findingId, observationIds: ids };
+}
+
+export async function listFindingObservations(database: Database, user: AuthenticatedUser, incidentId: string, findingId: string) {
+  const finding = await database.query<{ case_id: string }>(
+    "select i.case_id from findings f inner join incidents i on i.id = f.incident_id where f.id = $1 and f.incident_id = $2",
+    [findingId, incidentId]
+  );
+  if (!finding.rowCount) throw new AppError(404, "Finding not found");
+  await requireCasePermission(database, user, finding.rows[0].case_id, "investigation:read");
+  return { findingId, observationIds: await getLinkIds(database, "finding_observations", "finding_id", "observation_id", findingId) };
 }

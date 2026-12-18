@@ -14,6 +14,8 @@ import { addIncidentMember, listIncidentMembers, removeIncidentMember } from "..
 import { createSystem, deleteSystem, listSystems, updateSystem } from "../services/systemService.js";
 import { createAccount, deleteAccount, listAccounts, updateAccount } from "../services/accountService.js";
 import { updateIncident } from "../services/incidentService.js";
+import { createResponseAction, deleteResponseAction, listResponseActions, updateResponseAction } from "../services/responseActionService.js";
+import { indicatorsToCsv, indicatorsToStixBundle } from "../services/indicatorExport.js";
 import { buildIncidentGraph } from "../graph/graphBuilder.js";
 import { buildMitreMatrix } from "../graph/mitreMatrixBuilder.js";
 import { createEntityLink, deleteEntityLink, listEntityLinks } from "../graph/entityLinksRepository.js";
@@ -25,6 +27,9 @@ import {
   createFindingSchema,
   createIndicatorSchema,
   createQuerySchema,
+  createResponseActionSchema,
+  indicatorExportQuerySchema,
+  updateResponseActionSchema,
   createSystemSchema,
   graphQuerySchema,
   mitreMatrixQuerySchema,
@@ -328,6 +333,69 @@ export function createIncidentRoutes(database: Database) {
         ...payload
       });
       response.status(201).json({ evidenceLink });
+    })
+  );
+
+  router.get(
+    "/:incidentId/indicators/export",
+    asyncHandler(async (request, response) => {
+      const user = await getAuthenticatedUser(request, database);
+      const incidentId = getRequiredParam(request.params.incidentId, "incidentId");
+      const { format } = indicatorExportQuerySchema.parse(request.query);
+      const indicators = await listIndicators(database, user.id, incidentId);
+      const incident = await database.query<{ name: string }>("select name from incidents where id = $1", [incidentId]);
+      const baseName = `indicators-${incidentId.slice(0, 8)}`;
+      response.setHeader("Cache-Control", "no-store");
+      if (format === "stix") {
+        const { bundle, skipped } = indicatorsToStixBundle(indicators, { name: incident.rows[0]?.name });
+        response.setHeader("Content-Disposition", `attachment; filename="${baseName}.stix.json"`);
+        response.setHeader("X-Forenotes-Skipped-Indicators", String(skipped.length));
+        response.type("application/stix+json;version=2.1").send(JSON.stringify(bundle, null, 2));
+        return;
+      }
+      response.setHeader("Content-Disposition", `attachment; filename="${baseName}.csv"`);
+      response.type("text/csv; charset=utf-8").send(indicatorsToCsv(indicators));
+    })
+  );
+
+  router.get(
+    "/:incidentId/response-actions",
+    asyncHandler(async (request, response) => {
+      const user = await getAuthenticatedUser(request, database);
+      const incidentId = getRequiredParam(request.params.incidentId, "incidentId");
+      response.json({ responseActions: await listResponseActions(database, user.id, incidentId) });
+    })
+  );
+
+  router.post(
+    "/:incidentId/response-actions",
+    asyncHandler(async (request, response) => {
+      const user = await getAuthenticatedUser(request, database);
+      const incidentId = getRequiredParam(request.params.incidentId, "incidentId");
+      const payload = createResponseActionSchema.parse(request.body);
+      response.status(201).json({ responseAction: await createResponseAction(database, user, incidentId, payload) });
+    })
+  );
+
+  router.patch(
+    "/:incidentId/response-actions/:actionId",
+    asyncHandler(async (request, response) => {
+      const user = await getAuthenticatedUser(request, database);
+      const incidentId = getRequiredParam(request.params.incidentId, "incidentId");
+      const actionId = getRequiredParam(request.params.actionId, "actionId");
+      const payload = updateResponseActionSchema.parse(request.body);
+      response.json({ responseAction: await updateResponseAction(database, user, incidentId, actionId, payload) });
+    })
+  );
+
+  router.delete(
+    "/:incidentId/response-actions/:actionId",
+    asyncHandler(async (request, response) => {
+      const user = await getAuthenticatedUser(request, database);
+      const incidentId = getRequiredParam(request.params.incidentId, "incidentId");
+      const actionId = getRequiredParam(request.params.actionId, "actionId");
+      await deleteResponseAction(database, user, incidentId, actionId);
+      response.status(204).send();
     })
   );
 

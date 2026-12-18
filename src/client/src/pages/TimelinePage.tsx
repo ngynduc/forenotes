@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { InlineEntityTable, type InlineTableField } from "@/components/data-table/InlineEntityTable";
+import { InlineEntityTable, type InlineTableField, type PreviewField } from "@/components/data-table/InlineEntityTable";
 import { EntityModal } from "@/components/entity-modal/EntityModal";
 import { TimeFilterBar } from "@/components/filters/TimeFilterBar";
 import { Button } from "@/components/ui/Button";
@@ -137,6 +137,7 @@ export default function TimelinePage() {
               await updateTimelineEvent.mutateAsync({ eventId: String(row.id ?? ""), data: payload });
             }}
             onOpenDetails={(row) => { setEditItem(row); setModalOpen(true); }}
+            previewFields={timelinePreviewFields}
           />
           )}
         </>
@@ -151,6 +152,20 @@ export default function TimelinePage() {
     </div>
   );
 }
+
+const TIME_BASIS_LABELS: Record<string, string> = {
+  evidence: "Entered from evidence",
+  derived: "Derived from linked evidence",
+  unverified: "Unverified: confirmation time, not activity time",
+};
+
+const timelinePreviewFields: PreviewField[] = [
+  { key: "timeBasis", label: "Time basis", format: (v) => TIME_BASIS_LABELS[String(v)] ?? "Entered" },
+  { key: "eventRole", label: "Role", format: (v, row) => (v === "supporting" && row.primaryEventTitle ? `Supporting: ${String(row.primaryEventTitle)}` : String(v ?? "primary")) },
+  { key: "ownerDisplayName", label: "Owner" },
+  { key: "rawEvidenceRef", label: "Raw evidence ref", wide: true },
+  { key: "description", label: "Details", wide: true },
+];
 
 function toCreateTimelineEventInput(payload: Record<string, unknown>): CreateTimelineEventInput {
   return {

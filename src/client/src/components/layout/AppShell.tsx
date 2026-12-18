@@ -21,6 +21,7 @@ import {
   ChevronRight,
   Shield,
   Fingerprint,
+  ShieldAlert,
   type LucideIcon,
 } from "lucide-react";
 import { ContextBar } from "./ContextBar";
@@ -31,6 +32,7 @@ const NAV_ITEMS: Array<{ to: string; label: string; icon: LucideIcon; permission
   { to: "/cases", label: "Cases", icon: Briefcase },
   { to: "/findings", label: "Findings", icon: Search },
   { to: "/timeline", label: "Timeline", icon: Clock },
+  { to: "/response", label: "Response", icon: ShieldAlert },
   { to: "/reports", label: "Reports", icon: FileText },
   { to: "/tasks", label: "Tasks", icon: CheckSquare },
   { to: "/entities", label: "Entities", icon: Boxes },

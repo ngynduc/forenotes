@@ -93,6 +93,7 @@ export interface ReportContext {
   accounts: Record<string, unknown>[];
   members: Record<string, unknown>[];
   entityLinks: Record<string, unknown>[];
+  responseActions?: Record<string, unknown>[];
   tags: {
     custom: Record<string, unknown>[];
     attack: Record<string, unknown>[];

@@ -500,3 +500,41 @@ export function useTestLlmSettings() {
     mutationFn: () => api.testLlmSettings(),
   });
 }
+
+// Response actions
+export function useResponseActions() {
+  const id = useIncidentId();
+  return useQuery({
+    queryKey: ["incidents", id, "response-actions"],
+    queryFn: () => api.listResponseActions(id!),
+    enabled: !!id,
+  });
+}
+
+export function useCreateResponseAction() {
+  const id = useIncidentId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Parameters<typeof api.createResponseAction>[1]) => api.createResponseAction(id!, data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["incidents", id, "response-actions"] }),
+  });
+}
+
+export function useUpdateResponseAction() {
+  const id = useIncidentId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ actionId, data }: { actionId: string; data: Parameters<typeof api.updateResponseAction>[2] }) =>
+      api.updateResponseAction(id!, actionId, data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["incidents", id, "response-actions"] }),
+  });
+}
+
+export function useDeleteResponseAction() {
+  const id = useIncidentId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (actionId: string) => api.deleteResponseAction(id!, actionId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["incidents", id, "response-actions"] }),
+  });
+}

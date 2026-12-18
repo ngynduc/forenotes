@@ -43,7 +43,9 @@ export const ROLE_PERMISSIONS: Record<GlobalRole, PermissionKey[]> = {
     "tag:custom_update",
     "notification:read",
     "investigation:read",
-    "investigation:write"
+    "investigation:write",
+    "response_action:create",
+    "response_action:update"
   ],
   viewer: [
     "entity_link:read",

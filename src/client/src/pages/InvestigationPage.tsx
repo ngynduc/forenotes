@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Activity, AlertTriangle, Bot, CheckCircle2, Database, FlaskConical, Network, SearchCheck } from "lucide-react";
 import { NamesContext, RecordView } from "@/components/investigation/RecordView";
 import { SupportChain } from "@/components/investigation/SupportChain";
+import { CreateRecordDialog, type ManualCollection } from "@/components/investigation/CreateRecordDialog";
 import { previewText } from "@/components/investigation/structured";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ScopeGate } from "@/components/shared/ScopeGate";
@@ -38,6 +39,7 @@ export default function InvestigationPage() {
   const [editing, setEditing] = useState<InvestigationRecord | null>(null);
   const [editForm, setEditForm] = useState({ title: "", description: "" });
   const [viewing, setViewing] = useState<InvestigationRecord | null>(null);
+  const [creating, setCreating] = useState(false);
   const { can } = usePermissions();
   const queryClient = useQueryClient();
   const confirmFinding = useMutation({
@@ -83,7 +85,7 @@ export default function InvestigationPage() {
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[var(--color-primary)]">Provenance ledger</p>
             <h2 className="mt-1 text-xl font-semibold">Investigation</h2>
-            <p className="text-sm text-[var(--color-text-muted)]">Review the agent trail from source evidence to human-confirmed findings.</p>
+            <p className="text-sm text-[var(--color-text-muted)]">Source evidence, observations and hypotheses behind each finding, recorded by analysts and agents.</p>
           </div>
           <div className="rounded border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
             {incidentId ? "Incident filter active" : "All case records"}
@@ -97,7 +99,12 @@ export default function InvestigationPage() {
             <item.icon className="h-3.5 w-3.5" /> {item.label}
           </button>
         ))}
-        <select value={runId} onChange={(event) => setRunId(event.target.value)} className="ml-auto h-9 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs">
+        {isManualTab(tab) && can("investigation:write") ? (
+          <Button size="sm" className="ml-auto" onClick={() => setCreating(true)}>
+            {tab === "evidence" ? "Register evidence" : tab === "observations" ? "Record observation" : "Record hypothesis"}
+          </Button>
+        ) : null}
+        <select value={runId} onChange={(event) => setRunId(event.target.value)} className={`${isManualTab(tab) && can("investigation:write") ? "" : "ml-auto "}h-9 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs`}>
           <option value="">All runs</option>
           {runOptions.map((run) => <option key={run.id} value={run.id}>{run.objective ?? run.id}</option>)}
         </select>
@@ -109,7 +116,7 @@ export default function InvestigationPage() {
         <div className="rounded border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-10 text-center">
           <Bot className="mx-auto h-6 w-6 text-[var(--color-text-muted)]" />
           <p className="mt-2 text-sm font-medium">No {TABS.find((item) => item.id === tab)?.label.toLowerCase()}</p>
-          <p className="text-xs text-[var(--color-text-muted)]">Records appear here when an authorized agent works the selected case.</p>
+          <p className="text-xs text-[var(--color-text-muted)]">Records appear here when an analyst records them or an authorized agent works the selected case.</p>
         </div>
       ) : null}
 
@@ -167,6 +174,8 @@ export default function InvestigationPage() {
         </DialogContent>
       </Dialog>
 
+      {isManualTab(tab) ? <CreateRecordDialog collection={tab} open={creating} onOpenChange={setCreating} /> : null}
+
       <Dialog open={Boolean(editing)} onOpenChange={(open) => { if (!open) setEditing(null); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Edit provenance record</DialogTitle><DialogDescription>Changes preserve the complete before/after audit history.</DialogDescription></DialogHeader>
@@ -178,4 +187,8 @@ export default function InvestigationPage() {
       </Dialog>
     </div>
   );
+}
+
+function isManualTab(tab: InvestigationCollection): tab is ManualCollection {
+  return tab === "evidence" || tab === "observations" || tab === "hypotheses";
 }

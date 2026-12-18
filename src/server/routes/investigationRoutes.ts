@@ -5,7 +5,8 @@ import { asyncHandler } from "../http.js";
 import { getAuthenticatedUser } from "../services/authService.js";
 import { createMcpToken, listMcpTokens, revokeMcpToken } from "../services/mcpTokenService.js";
 import {
-  listEvidence, listHypotheses, listInvestigationFindings, listInvestigationRuns, listObservations,
+  createHypothesis, createObservation, getOrCreateManualRun, listEvidence, listFindingObservations, listHypotheses,
+  listInvestigationFindings, listInvestigationRuns, listObservations, registerEvidence, setFindingObservations,
   updateEvidence, updateHypothesis, updateObservation
 } from "../services/investigationService.js";
 import { listAgentActions } from "../services/agentActionService.js";
@@ -38,6 +39,22 @@ const observationUpdateSchema = z.object({
 const hypothesisUpdateSchema = z.object({
   title: z.string().min(1).optional(), description: z.string().min(1).optional(), status: z.enum(["open", "supported", "rejected"]).optional(), observationIds: z.array(z.string().uuid()).min(1).optional()
 });
+
+const evidenceCreateSchema = z.object({
+  incidentId: z.string().uuid().nullable().optional(), evidenceType: z.string().trim().min(1), title: z.string().trim().min(1),
+  description: z.string().nullable().optional(), sourceLocator: z.string().nullable().optional(),
+  hashes: z.record(z.string(), z.string()).optional(), sizeBytes: z.number().int().nonnegative().nullable().optional(),
+  mimeType: z.string().nullable().optional(), collectedAt: z.string().datetime().nullable().optional()
+});
+const observationCreateSchema = z.object({
+  incidentId: z.string().uuid().nullable().optional(), title: z.string().trim().min(1), description: z.string().trim().min(1),
+  observedAt: z.string().datetime().nullable().optional(), evidenceIds: z.array(z.string().uuid()).min(1)
+});
+const hypothesisCreateSchema = z.object({
+  incidentId: z.string().uuid().nullable().optional(), title: z.string().trim().min(1), description: z.string().trim().min(1),
+  observationIds: z.array(z.string().uuid()).min(1)
+});
+const findingObservationsSchema = z.object({ observationIds: z.array(z.string().uuid()) });
 
 export function createInvestigationRoutes(database: Database) {
   const router = Router();
@@ -74,6 +91,35 @@ export function createInvestigationRoutes(database: Database) {
       case "actions": response.json(await listAgentActions(database, user.id, filters)); return;
       default: response.status(404).json({ error: "Investigation collection not found" });
     }
+  }));
+
+  // Analysts record by hand through their manual run for the case; see getOrCreateManualRun.
+  router.post("/api/cases/:caseId/investigation/evidence", asyncHandler(async (request, response) => {
+    const user = await getAuthenticatedUser(request, database);
+    const input = evidenceCreateSchema.parse(request.body);
+    const run = await getOrCreateManualRun(database, user, getRequiredParam(request.params.caseId, "caseId"));
+    response.status(201).json({ evidence: await registerEvidence(database, user, { ...input, runId: run.id }) });
+  }));
+  router.post("/api/cases/:caseId/investigation/observations", asyncHandler(async (request, response) => {
+    const user = await getAuthenticatedUser(request, database);
+    const input = observationCreateSchema.parse(request.body);
+    const run = await getOrCreateManualRun(database, user, getRequiredParam(request.params.caseId, "caseId"));
+    response.status(201).json({ observation: await createObservation(database, user, { ...input, runId: run.id }) });
+  }));
+  router.post("/api/cases/:caseId/investigation/hypotheses", asyncHandler(async (request, response) => {
+    const user = await getAuthenticatedUser(request, database);
+    const input = hypothesisCreateSchema.parse(request.body);
+    const run = await getOrCreateManualRun(database, user, getRequiredParam(request.params.caseId, "caseId"));
+    response.status(201).json({ hypothesis: await createHypothesis(database, user, { ...input, runId: run.id }) });
+  }));
+  router.get("/api/incidents/:incidentId/findings/:findingId/observations", asyncHandler(async (request, response) => {
+    const user = await getAuthenticatedUser(request, database);
+    response.json(await listFindingObservations(database, user, getRequiredParam(request.params.incidentId, "incidentId"), getRequiredParam(request.params.findingId, "findingId")));
+  }));
+  router.put("/api/incidents/:incidentId/findings/:findingId/observations", asyncHandler(async (request, response) => {
+    const user = await getAuthenticatedUser(request, database);
+    const { observationIds } = findingObservationsSchema.parse(request.body);
+    response.json(await setFindingObservations(database, user, getRequiredParam(request.params.incidentId, "incidentId"), getRequiredParam(request.params.findingId, "findingId"), observationIds));
   }));
 
   router.patch("/api/investigation/evidence/:evidenceId", asyncHandler(async (request, response) => {

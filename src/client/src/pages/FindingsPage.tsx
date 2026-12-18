@@ -1,7 +1,7 @@
 import { Spinner } from "@/components/ui/Spinner";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { InlineEntityTable, type InlineTableField } from "@/components/data-table/InlineEntityTable";
+import { InlineEntityTable, type InlineTableField, type PreviewField } from "@/components/data-table/InlineEntityTable";
 import { EntityModal } from "@/components/entity-modal/EntityModal";
 import { TimeFilterBar } from "@/components/filters/TimeFilterBar";
 import { Button } from "@/components/ui/Button";
@@ -15,12 +15,22 @@ import { TABLE_DEFINITIONS } from "@/config/table-definitions";
 import { getEntityDefinitions, OPTION_SETS } from "@/config/entity-definitions";
 import type { CreateFindingInput } from "@/lib/api";
 import { buildMemberNameMap, withMemberDisplayNames } from "@/lib/memberDisplay";
+import { formatDateTime } from "@/lib/utils";
 import { createTimeFilterState, normalizeTimeFilterState, toTimeFilterRequest } from "@/lib/timeFilters";
 
 const tableDef = TABLE_DEFINITIONS.findings;
 const timeFieldOptions = [
   { value: "updatedAt", label: "Updated time" },
   { value: "createdAt", label: "Created time" },
+];
+
+const previewFields: PreviewField[] = [
+  { key: "occurredAt", label: "Activity time", format: (v) => (v ? formatDateTime(String(v)) : "Not set (timeline uses linked evidence)") },
+  { key: "ownerDisplayName", label: "Owner" },
+  { key: "confidence", label: "Confidence" },
+  { key: "description", label: "Description", wide: true },
+  { key: "impact", label: "Impact", wide: true },
+  { key: "recommendation", label: "Recommendation", wide: true },
 ];
 
 export default function FindingsPage() {
@@ -123,6 +133,7 @@ export default function FindingsPage() {
               await updateFinding.mutateAsync({ findingId: String(row.id ?? ""), data: payload });
             }}
             onOpenDetails={(row) => { setEditItem(row); setModalOpen(true); }}
+            previewFields={previewFields}
           />
         </>
       )}

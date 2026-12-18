@@ -191,8 +191,8 @@ export async function createTimelineEvent(database: Database, user: Authenticate
     `
       insert into timeline_events (
         id, incident_id, event_time, title, description, source, raw_evidence_ref, system_id, account_id,
-        owner_user_id, created_by_user_id, event_role, primary_event_id
-      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        owner_user_id, created_by_user_id, event_role, primary_event_id, time_basis
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'evidence')
     `,
     [
       timelineEventId,
@@ -301,7 +301,9 @@ export async function updateTimelineEvent(
     account_id: input.accountId ?? existing.rows[0].account_id,
     owner_user_id: existing.rows[0].owner_user_id,
     event_role: eventRole,
-    primary_event_id: primaryEventId
+    primary_event_id: primaryEventId,
+    // An analyst who sets the time has checked it against a source.
+    time_basis: input.eventTime ? "evidence" : existing.rows[0].time_basis
   };
 
   await database.query(
@@ -309,7 +311,7 @@ export async function updateTimelineEvent(
       update timeline_events
       set event_time = $3, title = $4, description = $5, source = $6, raw_evidence_ref = $7,
           system_id = $8, account_id = $9, owner_user_id = $10, event_role = $11,
-          primary_event_id = $12, updated_at = now()
+          primary_event_id = $12, time_basis = $13, updated_at = now()
       where id = $1 and incident_id = $2
     `,
     [
@@ -324,7 +326,8 @@ export async function updateTimelineEvent(
       next.account_id,
       next.owner_user_id,
       next.event_role,
-      next.primary_event_id
+      next.primary_event_id,
+      next.time_basis ?? null
     ]
   );
 
