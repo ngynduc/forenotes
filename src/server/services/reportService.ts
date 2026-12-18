@@ -327,6 +327,7 @@ export async function buildReportContext(
     systems: filterRowsByWindow(full.systems, window),
     accounts: filterRowsByWindow(full.accounts, window),
     entityLinks: filterRowsByWindow(full.entityLinks, window),
+    responseActions: filterRowsByWindow(full.responseActions ?? [], window),
     tags: {
       custom: filterRowsByWindow(full.tags.custom, window),
       attack: full.tags.attack
@@ -996,7 +997,7 @@ async function buildFullIncidentContext(
   reportType: ReportType,
   options: { date?: string; timezone?: string }
 ): Promise<ReportContext> {
-  const [incident, findings, timelineEvents, tasks, queries, indicators, systems, accounts, members, links, customTags, attackTags] =
+  const [incident, findings, timelineEvents, tasks, queries, indicators, systems, accounts, members, links, customTags, attackTags, responseActions] =
     await Promise.all([
       one(
         database,
@@ -1045,6 +1046,11 @@ async function buildFullIncidentContext(
           order by at.attack_id asc
         `,
         [incidentId]
+      ),
+      all(
+        database,
+        "select * from response_actions where incident_id = $1 order by coalesce(performed_at, created_at) asc",
+        [incidentId]
       )
     ]);
 
@@ -1072,6 +1078,7 @@ async function buildFullIncidentContext(
     accounts,
     members,
     entityLinks: links,
+    responseActions,
     tags: {
       custom: customTags,
       attack: attackTags
@@ -1352,6 +1359,21 @@ function resolvePlaceholder(key: string, context: ReportContext): unknown | type
   if (key === "indicators.table") {
     return markdownTable(context.indicators, ["indicator_type", "value", "confidence"]);
   }
+  if (key === "responseActions.table") {
+    return markdownTable(context.responseActions ?? [], ["performed_at", "action_type", "title", "target", "status"]);
+  }
+  if (key === "responseActions.count") {
+    return (context.responseActions ?? []).length;
+  }
+  if (key === "milestones.table") {
+    return markdownTable(incidentMilestoneRows(context.incident), ["milestone", "time"]);
+  }
+  if (key === "metrics.table") {
+    return markdownTable(incidentMetricRows(context.incident), ["metric", "value"]);
+  }
+  if (key === "incident.lessonsLearned") {
+    return (context.incident as Record<string, unknown>).lessons_learned ?? "Not provided";
+  }
 
   const structuredValue = resolveStructuredFormatter(key, context);
   if (structuredValue !== MISSING_PLACEHOLDER) {
@@ -1359,6 +1381,56 @@ function resolvePlaceholder(key: string, context: ReportContext): unknown | type
   }
 
   return resolvePathValue(key, context);
+}
+
+const MILESTONE_LABELS: Array<[string, string]> = [
+  ["created_at", "Incident opened"],
+  ["detected_at", "Detected"],
+  ["reported_at", "Reported"],
+  ["contained_at", "Contained"],
+  ["eradicated_at", "Eradicated"],
+  ["recovered_at", "Recovered"],
+  ["closed_at", "Closed"]
+];
+
+export function incidentMilestoneRows(incident: Record<string, unknown>) {
+  return MILESTONE_LABELS.map(([column, milestone]) => ({ milestone, time: isoOrBlank(incident[column]) || "Not recorded" }));
+}
+
+/** Detection-to-phase durations, the usual IR timeliness metrics. */
+export function incidentMetricRows(incident: Record<string, unknown>) {
+  const detected = toTime(incident.detected_at);
+  const rows: Array<{ metric: string; value: string }> = [];
+  for (const [column, metric] of [
+    ["contained_at", "Time to contain"],
+    ["eradicated_at", "Time to eradicate"],
+    ["recovered_at", "Time to recover"],
+    ["closed_at", "Time to close"]
+  ] as const) {
+    const end = toTime(incident[column]);
+    rows.push({ metric, value: detected !== null && end !== null ? formatDuration(end - detected) : "Not recorded" });
+  }
+  return rows;
+}
+
+function toTime(value: unknown) {
+  if (!value) return null;
+  const time = (value instanceof Date ? value : new Date(String(value))).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+function isoOrBlank(value: unknown) {
+  const time = toTime(value);
+  return time === null ? "" : new Date(time).toISOString();
+}
+
+function formatDuration(ms: number) {
+  if (ms < 0) return "Check milestones (ends before detection)";
+  const minutes = Math.round(ms / 60000);
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const rest = minutes % 60;
+  return [days ? `${days}d` : "", hours ? `${hours}h` : "", `${rest}m`].filter(Boolean).join(" ");
 }
 
 function resolveActivityPlaceholder(key: string, context: ReportContext) {

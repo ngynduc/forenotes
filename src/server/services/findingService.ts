@@ -16,6 +16,7 @@ interface CreateFindingInput {
   confidence?: string;
   impact?: string;
   recommendation?: string;
+  occurredAt?: string | null;
   ownerUserId?: string;
 }
 
@@ -132,20 +133,59 @@ function mapFindingTimeField(field: FindingTimeFilter["field"]) {
   return field === "createdAt" ? "f.created_at" : "f.updated_at";
 }
 
+type TimeBasis = "evidence" | "derived" | "unverified";
+
+/**
+ * When the activity behind a finding happened, for its timeline event. The confirmation time is
+ * investigation time, not attack time, so it is only a last resort and is marked unverified.
+ * Order: the finding's own occurred_at, then the earliest linked timeline event, then the earliest
+ * observed_at of its supporting observations.
+ */
+export async function resolveFindingEventTime(
+  database: Database,
+  finding: { id: string; occurred_at?: unknown }
+): Promise<{ eventTime: Date | string; basis: TimeBasis }> {
+  if (finding.occurred_at) {
+    return { eventTime: finding.occurred_at as Date | string, basis: "evidence" };
+  }
+  const linkedEvent = await database.query<{ event_time: Date | string | null }>(
+    `select min(t.event_time) as event_time
+     from timeline_events t
+     inner join finding_evidence_links l on l.evidence_id = t.id and l.evidence_type = 'timeline_event'
+     where l.finding_id = $1`,
+    [finding.id]
+  );
+  if (linkedEvent.rows[0]?.event_time) {
+    return { eventTime: linkedEvent.rows[0].event_time, basis: "derived" };
+  }
+  const observed = await database.query<{ observed_at: Date | string | null }>(
+    `select min(o.observed_at) as observed_at
+     from observations o
+     inner join finding_observations fo on fo.observation_id = o.id
+     where fo.finding_id = $1`,
+    [finding.id]
+  );
+  if (observed.rows[0]?.observed_at) {
+    return { eventTime: observed.rows[0].observed_at, basis: "derived" };
+  }
+  return { eventTime: new Date().toISOString(), basis: "unverified" };
+}
+
 // A confirmed finding becomes a primary timeline event (once); the graph shows the event, not the finding.
 async function promoteFindingToTimeline(database: Database, user: AuthenticatedUser, finding: Record<string, any>) {
   const existing = await database.query("select id from timeline_events where source_finding_id = $1", [finding.id]);
   if (existing.rowCount) return;
 
   const eventId = randomUUID();
+  const { eventTime, basis } = await resolveFindingEventTime(database, { id: finding.id, occurred_at: finding.occurred_at });
   await database.query(
     `
       insert into timeline_events (
         id, incident_id, event_time, title, description, source, owner_user_id, created_by_user_id,
-        event_role, source_finding_id
-      ) values ($1, $2, now(), $3, $4, 'Confirmed finding', $5, $6, 'primary', $7)
+        event_role, source_finding_id, time_basis
+      ) values ($1, $2, $3, $4, $5, 'Confirmed finding', $6, $7, 'primary', $8, $9)
     `,
-    [eventId, finding.incident_id, finding.title, finding.description ?? null, finding.owner_user_id, user.id, finding.id]
+    [eventId, finding.incident_id, eventTime, finding.title, finding.description ?? null, finding.owner_user_id, user.id, finding.id, basis]
   );
   await database.query(
     `
@@ -169,7 +209,28 @@ async function promoteFindingToTimeline(database: Database, user: AuthenticatedU
     action: "timeline.create",
     entityType: "timeline_event",
     entityId: eventId,
-    afterJson: { promotedFromFindingId: finding.id }
+    afterJson: { promotedFromFindingId: finding.id, eventTime, timeBasis: basis }
+  });
+}
+
+/** Keeps a confirmed finding's timeline event on the finding's occurred_at after it is corrected. */
+async function syncPromotedEventTime(database: Database, user: AuthenticatedUser, finding: Record<string, any>) {
+  if (!finding.occurred_at) return;
+  const existing = await database.query("select * from timeline_events where source_finding_id = $1", [finding.id]);
+  if (!existing.rowCount) return;
+  const before = existing.rows[0];
+  await database.query(
+    "update timeline_events set event_time = $2, time_basis = 'evidence', updated_at = now() where id = $1",
+    [before.id, finding.occurred_at]
+  );
+  await createAuditLog(database, {
+    actorUserId: user.id,
+    incidentId: finding.incident_id,
+    action: "timeline.update",
+    entityType: "timeline_event",
+    entityId: before.id,
+    beforeJson: before,
+    afterJson: { ...before, event_time: finding.occurred_at, time_basis: "evidence", syncedFromFindingId: finding.id }
   });
 }
 
@@ -183,8 +244,9 @@ export async function createFinding(database: Database, user: AuthenticatedUser,
   await database.query(
     `
       insert into findings (
-        id, incident_id, title, description, severity, status, confidence, impact, recommendation, owner_user_id, created_by_user_id
-      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        id, incident_id, title, description, severity, status, confidence, impact, recommendation, owner_user_id, created_by_user_id,
+        occurred_at
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
     `,
     [
       findingId,
@@ -197,7 +259,8 @@ export async function createFinding(database: Database, user: AuthenticatedUser,
       input.impact ?? null,
       input.recommendation ?? null,
       ownerUserId,
-      user.id
+      user.id,
+      input.occurredAt ?? null
     ]
   );
 
@@ -219,6 +282,7 @@ export async function createFinding(database: Database, user: AuthenticatedUser,
       incident_id: input.incidentId,
       title: input.title,
       description: input.description,
+      occurred_at: input.occurredAt ?? null,
       owner_user_id: ownerUserId
     });
   }
@@ -274,6 +338,7 @@ export async function updateFinding(
     confidence: input.confidence ?? existing.rows[0].confidence,
     impact: input.impact ?? existing.rows[0].impact,
     recommendation: input.recommendation ?? existing.rows[0].recommendation,
+    occurred_at: input.occurredAt !== undefined ? input.occurredAt : existing.rows[0].occurred_at,
     owner_user_id: existing.rows[0].owner_user_id
   };
 
@@ -285,7 +350,7 @@ export async function updateFinding(
     `
       update findings
       set title = $3, description = $4, severity = $5, status = $6, confidence = $7, impact = $8,
-          recommendation = $9, owner_user_id = $10, updated_at = now()
+          recommendation = $9, owner_user_id = $10, occurred_at = $11, updated_at = now()
       where id = $1 and incident_id = $2
     `,
     [
@@ -298,7 +363,8 @@ export async function updateFinding(
       next.confidence,
       next.impact,
       next.recommendation,
-      next.owner_user_id
+      next.owner_user_id,
+      next.occurred_at ?? null
     ]
   );
 
@@ -314,6 +380,8 @@ export async function updateFinding(
 
   if (next.status === "confirmed" && existing.rows[0].status !== "confirmed") {
     await promoteFindingToTimeline(database, user, next);
+  } else if (input.occurredAt && !sameInstant(input.occurredAt, existing.rows[0].occurred_at)) {
+    await syncPromotedEventTime(database, user, next);
   }
 
   const memberResult = await database.query<{ user_id: string }>(
@@ -358,4 +426,9 @@ export async function deleteFinding(database: Database, user: AuthenticatedUser,
     entityId: findingId,
     beforeJson: existing.rows[0]
   });
+}
+
+function sameInstant(left: unknown, right: unknown) {
+  if (!left || !right) return false;
+  return new Date(left as string).getTime() === new Date(right as string).getTime();
 }

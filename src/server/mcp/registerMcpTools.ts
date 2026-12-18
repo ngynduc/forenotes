@@ -233,11 +233,11 @@ export function createForenotesMcpServer(context: RegistrationContext) {
   }), true, async (database, input) => { await requireRunIncident(database, context.principal.user, input.runId as string, input.incidentId as string); return camelize(await updateTask(database, context.principal.user, input.incidentId as string, input.taskId as string, input as never)); });
   register("create_draft_finding", "Create a human-reviewable supported draft finding.", z.object({
     ...writeBase, incidentId: incidentIdSchema, title: z.string().min(1), description: narrative.optional(), severity: severitySchema.optional(),
-    confidence: confidenceSchema.optional(), impact: narrative.optional(), recommendation: narrative.optional(), observationIds: z.array(uuid.describe("Observation UUID from get_observations or create_observation, in the same case.")).min(1)
+    confidence: confidenceSchema.optional(), impact: narrative.optional(), recommendation: narrative.optional(), occurredAt: z.string().datetime().optional().describe("UTC time the described activity happened, taken from cited evidence (not the time you found it). Dates the timeline event when a human confirms the finding."), observationIds: z.array(uuid.describe("Observation UUID from get_observations or create_observation, in the same case.")).min(1)
   }), true, async (database, input) => createDraftFinding(database, context.principal.user, input as never));
   register("update_draft_finding", "Update a supported draft finding without changing its status.", z.object({
     ...writeBase, incidentId: incidentIdSchema, findingId: uuid.describe("Finding UUID from get_findings items[].id or create_draft_finding id."), title: z.string().min(1).optional(), description: narrative.optional(), severity: severitySchema.optional(),
-    confidence: confidenceSchema.optional(), impact: narrative.optional(), recommendation: narrative.optional(), observationIds: z.array(uuid.describe("Observation UUID from get_observations or create_observation, in the same case.")).min(1).optional()
+    confidence: confidenceSchema.optional(), impact: narrative.optional(), recommendation: narrative.optional(), occurredAt: z.string().datetime().optional().describe("UTC time the described activity happened, taken from cited evidence (not the time you found it). Dates the timeline event when a human confirms the finding."), observationIds: z.array(uuid.describe("Observation UUID from get_observations or create_observation, in the same case.")).min(1).optional()
   }), true, async (database, input) => updateDraftFinding(database, context.principal.user, input.findingId as string, input as never));
 
   return server;

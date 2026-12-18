@@ -12,6 +12,8 @@ import {
   INCIDENT_SEVERITIES,
   INCIDENT_STATUSES,
   INDICATOR_TYPES,
+  RESPONSE_ACTION_STATUSES,
+  RESPONSE_ACTION_TYPES,
   TASK_LINK_ENTITY_TYPES,
   TASK_PRIORITIES,
   REPORT_TYPES,
@@ -90,12 +92,22 @@ export const createCaseSchema = z.object({
 
 export const updateCaseSchema = createCaseSchema.partial().refine((value) => Object.keys(value).length > 0);
 
+const nullableUtcSchema = () => utcIsoDatetimeSchema.nullable().optional();
+
 export const createIncidentSchema = z.object({
   caseId: uuidSchema,
   name: z.string().min(1),
   summary: z.string().optional(),
   severity: z.enum(INCIDENT_SEVERITIES).optional(),
-  status: z.enum(INCIDENT_STATUSES)
+  status: z.enum(INCIDENT_STATUSES),
+  // Incident milestones. A status change fills the matching milestone when it is still empty.
+  detectedAt: nullableUtcSchema(),
+  reportedAt: nullableUtcSchema(),
+  containedAt: nullableUtcSchema(),
+  eradicatedAt: nullableUtcSchema(),
+  recoveredAt: nullableUtcSchema(),
+  closedAt: nullableUtcSchema(),
+  lessonsLearned: z.string().nullable().optional()
 });
 
 export const updateIncidentSchema = createIncidentSchema.omit({ caseId: true }).partial().refine((value) => Object.keys(value).length > 0);
@@ -108,6 +120,8 @@ export const createFindingSchema = z.object({
   confidence: z.enum(CONFIDENCE_LEVELS).optional(),
   impact: z.string().optional(),
   recommendation: z.string().optional(),
+  // When the described activity happened. Used as the time of the confirmed finding's timeline event.
+  occurredAt: nullableUtcSchema(),
   ownerUserId: uuidSchema.optional()
 });
 
@@ -147,6 +161,22 @@ export const createIndicatorSchema = z.object({
 });
 
 export const updateIndicatorSchema = createIndicatorSchema.partial().refine((value) => Object.keys(value).length > 0);
+
+export const createResponseActionSchema = z.object({
+  actionType: z.enum(RESPONSE_ACTION_TYPES),
+  title: z.string().min(1),
+  description: z.string().optional(),
+  target: z.string().optional(),
+  status: z.enum(RESPONSE_ACTION_STATUSES),
+  performedAt: nullableUtcSchema(),
+  performedByUserId: uuidSchema.nullable().optional()
+});
+
+export const updateResponseActionSchema = createResponseActionSchema.partial().refine((value) => Object.keys(value).length > 0);
+
+export const indicatorExportQuerySchema = z.object({
+  format: z.enum(["csv", "stix"]).default("csv")
+});
 
 export const createEvidenceLinkSchema = z.object({
   evidenceType: z.enum(EVIDENCE_TYPES),

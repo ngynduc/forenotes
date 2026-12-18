@@ -6,7 +6,13 @@ export type CaseMemberRole = (typeof CASE_MEMBER_ROLES)[number];
 
 export const CASE_STATUSES = ["open", "closed"] as const;
 export const INCIDENT_SEVERITIES = ["low", "medium", "high", "critical"] as const;
-export const INCIDENT_STATUSES = ["open", "closed", "contained"] as const;
+// Ordered by response phase (NIST SP 800-61 / SANS PICERL); "closed" follows post-incident review.
+export const INCIDENT_STATUSES = ["open", "contained", "eradicated", "recovered", "closed"] as const;
+export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
+export const INCIDENT_MILESTONES = ["detectedAt", "reportedAt", "containedAt", "eradicatedAt", "recoveredAt", "closedAt"] as const;
+export type IncidentMilestone = (typeof INCIDENT_MILESTONES)[number];
+export const RESPONSE_ACTION_TYPES = ["containment", "eradication", "recovery", "communication", "decision", "other"] as const;
+export const RESPONSE_ACTION_STATUSES = ["planned", "in_progress", "done", "failed", "reverted"] as const;
 export const FINDING_STATUSES = ["draft", "confirmed", "false_positive", "resolved"] as const;
 export const FINDING_SEVERITIES = INCIDENT_SEVERITIES;
 export const CONFIDENCE_LEVELS = ["low", "medium", "high"] as const;
@@ -113,6 +119,9 @@ export const PERMISSION_KEYS = [
   "audit:read",
   "investigation:read",
   "investigation:write",
+  "response_action:create",
+  "response_action:update",
+  "response_action:delete",
   "user:manage"
 ] as const;
 
